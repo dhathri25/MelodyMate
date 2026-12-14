@@ -1,9 +1,11 @@
 import axios from "axios";
 
 const resolveApiBaseUrl = () => {
-  if (import.meta.env.VITE_API_URL) {
-    return import.meta.env.VITE_API_URL.replace(/\/+$/, "");
+  const configuredUrl = import.meta.env.VITE_API_URL?.trim();
+  if (configuredUrl) {
+    return configuredUrl.replace(/\/+$/, "");
   }
+
   if (
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" ||
@@ -11,7 +13,10 @@ const resolveApiBaseUrl = () => {
   ) {
     return "http://localhost:1337";
   }
-  // Use same-origin /api/v1 in production (single Vercel project)
+
+  console.error(
+    "VITE_API_URL is not configured. Set VITE_API_URL in your Vercel frontend environment variables to your backend URL."
+  );
   return "";
 };
 

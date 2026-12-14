@@ -8,9 +8,9 @@
 
 ```text
 MelodyMate-main/
-├── api/
-│   └── index.js                  # Vercel Serverless Function entry (delegates to backend/app.js)
-├── backend/
+├── backend/                      # Vercel Project 1 (Root Directory: backend)
+│   ├── api/
+│   │   └── index.js              # Vercel Serverless Function entry (delegates to ../app.js)
 │   ├── config/
 │   │   └── db.js                 # Cached Mongoose & GridFS connection
 │   ├── controllers/
@@ -30,16 +30,18 @@ MelodyMate-main/
 │   │   ├── authRoutes.js
 │   │   ├── playlistRoutes.js
 │   │   └── songRoutes.js
-│   ├── app.js                    # Express app export (used by both local server & Vercel)
-│   ├── server.js                 # Local development server
 │   ├── .env.example
-│   └── package.json
+│   ├── .vercelignore
+│   ├── app.js                    # Express app export (used by both local server & Vercel)
+│   ├── package.json
+│   ├── server.js                 # Local development server
+│   └── vercel.json
 │
-├── frontend/
+├── frontend/                     # Vercel Project 2 (Root Directory: frontend)
 │   ├── public/
 │   ├── src/
 │   │   ├── api/
-│   │   │   ├── client.js         # Axios instance (same-origin in prod, localhost:1337 in dev)
+│   │   │   ├── client.js         # Axios instance (VITE_API_URL in prod, localhost:1337 in dev)
 │   │   │   └── services.js       # authApi, songsApi (auto-chunked >3.5MB), playlistsApi
 │   │   ├── assets/
 │   │   ├── components/
@@ -49,14 +51,14 @@ MelodyMate-main/
 │   │   ├── index.css
 │   │   └── main.jsx
 │   ├── .env.example
+│   ├── .vercelignore
 │   ├── index.html
 │   ├── package.json
 │   ├── tailwind.config.cjs
+│   ├── vercel.json
 │   └── vite.config.js
 │
-├── package.json
-├── vercel.json                   # Single-project Vercel build & rewrite rules
-├── .vercelignore
+├── .gitignore
 └── README.md
 ```
 
@@ -104,16 +106,21 @@ npm run dev
 
 ---
 
-## 🚀 Vercel Deployment (Single Project)
+## 🚀 Vercel Deployment (Two Separate Projects)
 
-* **Root Directory**: `.`
-* **Install Command**: `npm install --prefix backend && npm install --prefix frontend` (configured in `vercel.json`)
-* **Build Command**: `npm run build --prefix frontend` (configured in `vercel.json`)
-* **Output Directory**: `frontend/dist` (configured in `vercel.json`)
-* **Required Vercel Environment Variables**:
-  * `MONGO_URI` (MongoDB Atlas connection string)
-  * `MONGO_DB_NAME=music_streaming` (recommended to preserve existing database)
+### Project 1 — Backend (`Root Directory: backend`)
+* **Install Command**: `npm install`
+* **Build Command**: *(leave empty / none)*
+* **Environment Variables**:
+  * `MONGO_URI`
+  * `MONGO_DB_NAME=music_streaming`
   * `JWT_SECRET`
-* **Optional Vercel Environment Variables**:
-  * `CORS_ORIGIN` (not required for same-origin requests; add your custom domain if needed)
-  * `VITE_API_URL` (leave unset for same-origin `/api/v1`)
+  * `CORS_ORIGIN=https://<your-frontend-domain>.vercel.app`
+
+### Project 2 — Frontend (`Root Directory: frontend`)
+* **Framework Preset**: `Vite`
+* **Install Command**: `npm install`
+* **Build Command**: `npm run build`
+* **Output Directory**: `dist`
+* **Environment Variables**:
+  * `VITE_API_URL=https://<your-backend-domain>.vercel.app`

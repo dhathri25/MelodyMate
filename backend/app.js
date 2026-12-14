@@ -14,16 +14,40 @@ dotenv.config();
 
 const app = express();
 
-const corsOptions = process.env.CORS_ORIGIN
-  ? {
-      origin: process.env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
-      credentials: true,
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(",")
+      .map((origin) => origin.trim().replace(/\/+$/, ""))
+      .filter(Boolean)
+  : [];
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow non-browser clients (curl, server health checks) or open CORS when CORS_ORIGIN is unset
+    if (!origin || allowedOrigins.length === 0) {
+      return callback(null, true);
     }
-  : {};
+    const normalizedOrigin = origin.replace(/\/+$/, "");
+    if (allowedOrigins.includes(normalizedOrigin)) {
+      return callback(null, true);
+    }
+    const error = new Error("Not allowed by CORS");
+    error.statusCode = 403;
+    return callback(error);
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"],
+  allowedHeaders: ["Content-Type", "Authorization", "x-auth-token", "Range"],
+  exposedHeaders: ["Content-Range", "Accept-Ranges", "Content-Length"],
+  credentials: true,
+};
 
 app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+app.get("/", (req, res) => {
+  res.status(200).json({ status: "success", message: "MelodyMate Backend API" });
+});
 
 app.get("/api/v1/health", (req, res) => {
   res.status(200).json({ status: "success", message: "MelodyMate API is running" });
