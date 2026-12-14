@@ -8,9 +8,7 @@
 
 ```text
 MelodyMate-main/
-├── backend/                      # Vercel Project 1 (Root Directory: backend)
-│   ├── api/
-│   │   └── index.js              # Vercel Serverless Function entry (delegates to ../app.js)
+├── backend/                      # Vercel Project 1 (Root Directory: backend, Framework: Express)
 │   ├── config/
 │   │   └── db.js                 # Cached Mongoose & GridFS connection
 │   ├── controllers/
