@@ -1,51 +1,21 @@
-import express from "express";
-import cors from "cors";
-import dotenv from "dotenv";
-import path from "path";
-import mongoose from "mongoose";
+import app from "./app.js";
+import { connectDB } from "./config/db.js";
 
-// Importing routes
-import authRoutes from "./routes/authRoutes.js";
-import songRoutes from "./routes/songRoutes.js";
-import playlistRoutes from "./routes/playlistRoutes.js";
-import { getSongs, streamSong } from "./controllers/songController.js";
-import { userJwtMiddleware } from "./middlewares/authMiddleware.js";
+const PORT = process.env.PORT || 1337;
 
-// Load environment variables
-dotenv.config();
+const startServer = async () => {
+  try {
+    if (!process.env.JWT_SECRET) {
+      console.warn("Warning: JWT_SECRET is not set. Authentication routes will fail.");
+    }
+    await connectDB();
+    app.listen(PORT, () => {
+      console.log(`Server is running at http://localhost:${PORT}`);
+    });
+  } catch (error) {
+    console.error("Failed to start server:", error.message);
+    process.exit(1);
+  }
+};
 
-// Initialize Express app
-const app = express();
-
-// Middleware
-app.use(express.json());
-app.use(cors());
-app.use(express.urlencoded({ extended: true }));
-
-// Connect to MongoDB
-mongoose.connect(process.env.MONGO_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-})
-  .then(() => console.log('MongoDB connected successfully'))
-  .catch(err => console.error('MongoDB connection error:', err));
-
-// Serve static files from the 'public' directory
-app.use(express.static(path.join(path.resolve(), 'public')));
-
-// Routes
-app.use("/api/v1/auth", authRoutes);
-app.use("/api/v1/song", userJwtMiddleware, songRoutes);
-app.use("/api/v1/playlist", userJwtMiddleware, playlistRoutes);
-app.get("/api/v1/stream/:filename", streamSong);
-app.get('/api/v1/songs', getSongs);
-
-// Fallback to index.html for SPA
-app.get("*", (req, res) => {
-  res.sendFile(path.resolve('public/index.html'));
-});
-
-// Start the server
-app.listen(1337, () => {
-  console.log(`Server is running at localhost:1337`);
-});
+startServer();

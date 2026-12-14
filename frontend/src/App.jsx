@@ -1,46 +1,33 @@
 import { createBrowserRouter, RouterProvider, Outlet } from "react-router-dom";
 
-//Importing Components
 import Navbar from "./components/Navbar";
+import AudioPlayer from "./components/AudioPlayer";
+import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import Songs from "./pages/Songs";
 import UploadSong from "./pages/UploadSong";
 import Login from "./pages/Login";
-import CreatePlayList from "./pages/CreatePlaylist";
-import AudioPlayer from "./utils/AudioPlayer";
 import Register from "./pages/Register";
+import CreatePlaylist from "./pages/CreatePlaylist";
 import Playlist from "./pages/Playlist";
 
-//Importing Contexts
-import { SidebarContextState } from "./Context/SibebarContext";
-import { SongContextState } from "./Context/SongContext";
-import { QueueContextState } from "./Context/QueueContex";
-import { FetchContextState } from "./Context/FetchContext";
+import { AuthProvider } from "./context/AuthContext";
+import { SidebarProvider } from "./context/SidebarContext";
+import { FetchProvider } from "./context/FetchContext";
+import { PlayerProvider } from "./context/PlayerContext";
 
-//General Layout
 const Layout = () => {
   return (
-    <div className="relative z-0 w-screen">
-      <SidebarContextState>
-        <SongContextState>
-          <FetchContextState>
-            <Navbar />
-            <QueueContextState>
-            <div className="">
-              <Outlet />
-            </div>
-            <div className="">
-              <AudioPlayer />
-            </div>
-            </QueueContextState>
-          </FetchContextState>
-        </SongContextState>
-      </SidebarContextState>
+    <div className="relative z-0 w-full min-h-screen">
+      <Navbar />
+      <main>
+        <Outlet />
+      </main>
+      <AudioPlayer />
     </div>
   );
 };
 
-//Routing
 const router = createBrowserRouter([
   {
     path: "/",
@@ -51,20 +38,32 @@ const router = createBrowserRouter([
         element: <Home />,
       },
       {
-        path: "/upload",
-        element: <UploadSong />,
-      },
-      {
         path: "/explore",
         element: <Songs />,
       },
       {
+        path: "/upload",
+        element: (
+          <ProtectedRoute>
+            <UploadSong />
+          </ProtectedRoute>
+        ),
+      },
+      {
         path: "/playlists",
-        element: <CreatePlayList />,
+        element: (
+          <ProtectedRoute>
+            <CreatePlaylist />
+          </ProtectedRoute>
+        ),
       },
       {
         path: "/playlist/:id",
-        element: <Playlist />,
+        element: (
+          <ProtectedRoute>
+            <Playlist />
+          </ProtectedRoute>
+        ),
       },
     ],
   },
@@ -80,11 +79,16 @@ const router = createBrowserRouter([
 
 const App = () => {
   return (
-    <>
-      <div className="flex justify-center items-center">
-        <RouterProvider router={router} />
-      </div>
-    </>
+    <AuthProvider>
+      <SidebarProvider>
+        <FetchProvider>
+          <PlayerProvider>
+            <RouterProvider router={router} />
+          </PlayerProvider>
+        </FetchProvider>
+      </SidebarProvider>
+    </AuthProvider>
   );
 };
+
 export default App;

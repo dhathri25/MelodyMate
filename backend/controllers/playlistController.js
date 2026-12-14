@@ -1,142 +1,182 @@
-import mongodb from "mongodb";
-import conn from "../config/db.js";
+import mongoose from "mongoose";
+import Playlist from "../models/Playlist.js";
 
-// @desc   add new playlist
-// @route  POST /api/v1/playlist/create
-// @access Private
-export const addPlaylist = async (req, res) => {
+const findAuthorizedPlaylist = async (id, userId) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    const error = new Error("Invalid playlist ID");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const playlist = await Playlist.findById(id);
+  if (!playlist) {
+    const error = new Error("Playlist not found");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (String(playlist.createdBy) !== String(userId)) {
+    const error = new Error("Not authorized to access this playlist");
+    error.statusCode = 403;
+    throw error;
+  }
+
+  return playlist;
+};
+
+// @desc    Add new playlist
+// @route   POST /api/v1/playlist/create
+// @access  Private
+export const addPlaylist = async (req, res, next) => {
   try {
-    // Establishing connection to the database
-  
-    const db = conn.db("music_streaming");
-    const collection = db.collection("playlists");
+    const playlistName = req.body.playlistName?.trim();
+    if (!playlistName) {
+      return res
+        .status(400)
+        .json({ status: "error", message: "Playlist name is required" });
+    }
 
-    // Inserting the playlist to the database
-    const playList = await collection.insertOne({
-      playlistName: req.body.playlistName,
+    const playlist = await Playlist.create({
+      playlistName,
       createdBy: req.userId,
       songs: [],
     });
-    // If the playlist is added successfully return a success message
-    if (playList) {
-      return res
-        .status(200)
-        .json({ message: "Playlist added successfully", status: "success" });
-    
-    } else throw new Error("Error adding playlist");
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({ error: error.message, status: "error" });
-  }
-};
 
-// @desc   Delete a playlist
-// @route  DELETE /api/v1/playlist/delete/:id
-// @access Private
-export const deletePlaylist = async (req, res) => {
-  try {
-
-    const db = conn.db("music_streaming");
-    const collection = db.collection("playlists");
-
-    const playlist = await collection.deleteOne({
-      _id: new mongodb.ObjectId(req.params.id),
+    return res.status(201).json({
+      status: "success",
+      message: "Playlist created successfully",
+      playlist,
     });
-    if (playlist) {
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// @desc    Delete a playlist
+// @route   DELETE /api/v1/playlist/delete/:id
+// @access  Private
+export const deletePlaylist = async (req, res, next) => {
+  try {
+    const playlist = await findAuthorizedPlaylist(req.params.id, req.userId);
+    await Playlist.deleteOne({ _id: playlist._id });
+
+    return res.status(200).json({
+      status: "success",
+      message: "Playlist deleted successfully",
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// @desc    Add song to playlist
+// @route   POST /api/v1/playlist/add/:id
+// @access  Private
+export const addSongToPlaylist = async (req, res, next) => {
+  try {
+    const playlist = await findAuthorizedPlaylist(req.params.id, req.userId);
+    const incomingSong = Array.isArray(req.body) ? req.body[0] : req.body;
+
+    if (
+      !incomingSong ||
+      !incomingSong.title ||
+      !incomingSong.artistName ||
+      !incomingSong.songSrc
+    ) {
       return res
-        .status(200)
-        .json({ message: "Playlist deleted successfully", status: "success" });
-    } else throw new Error("Error deleting playlist");
-  } catch (error) {
-    console.log(error.message);
-    return res.json({ error: error.message, status: "error" });
-  }
-};
-
-// @desc   Add song to playlist
-// @route  POST /api/v1/playlist/add/:id
-// @access Private
-export const addSongToPlaylist = async (req, res) => {
-  try {
-    
-    const db = conn.db("music_streaming");
-    const collection = db.collection("playlists");
-
-    const playlist = await collection.findOneAndUpdate(
-      { _id: new mongodb.ObjectId(req.params.id) },
-      { $push: { songs: req.body[0] } }
-    );
-    if (playlist) {
-      return res
-        .status(200)
-        .json({ message: "Song added to playlist", status: "success" });
-    } else throw new Error("Error adding song to playlist");
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({ error: error.message, status: "error" });
-  }
-  res.send("Add Song to Playlist Page");
-};
-
-// @desc   Remove song from playlist
-// @route  DELETE /api/v1/playlist/remove/:id
-// @access Private
-export const removeSongFromPlaylist = async (req, res) => {
-  try {
-   
-    const db = conn.db("music_streaming");
-    const collection = db.collection("playlists");
-
-    const playlist = await collection.findOneAndUpdate(
-      { _id: new mongodb.ObjectId(req.params.id) },
-      { $pull: { songs: { title: req.query.song } } }
-    );
-    res.status(200).json({ message: "Song removed from playlist" });
-  } catch (error) {
-    console.log(error);
-    return res.json({ error: error.message, status: "error" });
-  }
-};
-
-// @desc   Get all playlists
-// @route  GET /api/v1/playlist/
-// @access Private
-export const getPlaylists = async (req, res) => {
-  try {
-
-    const db = conn.db("music_streaming");
-    const collection = db.collection("playlists");
-    const playlists = await collection
-      .find({ createdBy: req.userId })
-      .toArray();
-    if (playlists.length === 0) {
-      res.status(404);
-      throw new Error("No playlists found");
+        .status(400)
+        .json({ status: "error", message: "Valid song details are required" });
     }
-    res.status(200).json({ playlists });
+
+    const alreadyExists = playlist.songs.some(
+      (song) => song.songSrc === incomingSong.songSrc
+    );
+    if (alreadyExists) {
+      return res.status(409).json({
+        status: "error",
+        message: "Song is already in this playlist",
+      });
+    }
+
+    playlist.songs.push({
+      title: incomingSong.title,
+      artistName: incomingSong.artistName,
+      songSrc: incomingSong.songSrc,
+    });
+    await playlist.save();
+
+    return res.status(200).json({
+      status: "success",
+      message: "Song added to playlist",
+      playlist,
+    });
   } catch (error) {
-    console.log(error.message);
-    return res.status(500).json({ error: error.message, status: "error" });
+    return next(error);
   }
 };
 
-// @desc   Get a playlist
-// @route  GET /api/v1/playlist/:id
-// @access Private
-export const getPlaylist = async (req, res) => {
+// @desc    Remove song from playlist
+// @route   DELETE /api/v1/playlist/remove/:id
+// @access  Private
+export const removeSongFromPlaylist = async (req, res, next) => {
   try {
+    const playlist = await findAuthorizedPlaylist(req.params.id, req.userId);
+    const songTitle = req.query.song;
+    const songSrc = req.query.songSrc;
 
-    const db = conn.db("music_streaming");
-    const collection = db.collection("playlists");
+    if (!songTitle && !songSrc) {
+      return res
+        .status(400)
+        .json({ status: "error", message: "Song identifier is required" });
+    }
 
-    const playlist = await collection.findOne({
-      _id: new mongodb.ObjectId(req.params.id),
+    const originalCount = playlist.songs.length;
+    playlist.songs = playlist.songs.filter((song) => {
+      if (songSrc) return song.songSrc !== songSrc;
+      return song.title !== songTitle;
     });
-    if (playlist) {
-      return res.status(200).json({ playlist });
-    } else throw new Error("Error getting playlist");
+
+    if (playlist.songs.length === originalCount) {
+      return res
+        .status(404)
+        .json({ status: "error", message: "Song not found in playlist" });
+    }
+
+    await playlist.save();
+
+    return res.status(200).json({
+      status: "success",
+      message: "Song removed from playlist",
+      playlist,
+    });
   } catch (error) {
-    console.log(error);
-    return res.status(500).json({ error: error.message, status: "error" });
+    return next(error);
+  }
+};
+
+// @desc    Get all playlists for logged-in user
+// @route   GET /api/v1/playlist
+// @access  Private
+export const getPlaylists = async (req, res, next) => {
+  try {
+    const playlists = await Playlist.find({ createdBy: req.userId })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({ status: "success", playlists });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// @desc    Get a single playlist
+// @route   GET /api/v1/playlist/:id
+// @access  Private
+export const getPlaylist = async (req, res, next) => {
+  try {
+    const playlist = await findAuthorizedPlaylist(req.params.id, req.userId);
+    return res.status(200).json({ status: "success", playlist });
+  } catch (error) {
+    return next(error);
   }
 };

@@ -1,50 +1,64 @@
-import React,{useState,useContext} from "react";
-import axios from "axios";  
-import { SongContext } from "../Context/SongContext";
-import playlist from "../assets/playlist.jpg";
-import { CgPlayListAdd } from "react-icons/cg";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { FetchContext } from "../Context/FetchContext";
-import { QueueContext } from "../Context/QueueContex";
+import { CgPlayListAdd } from "react-icons/cg";
+import playlistImg from "../assets/playlist.jpg";
+import { playlistsApi } from "../api/services";
+import { getErrorMessage } from "../api/client";
+import { useFetch } from "../context/FetchContext";
+import { usePlayer } from "../context/PlayerContext";
 
+const PlaylistCard = ({ playlistName, playlistId, noSongs }) => {
+  const { triggerPlaylistRefresh } = useFetch();
+  const { pendingPlaylistSongs, clearPendingPlaylistSong } = usePlayer();
+  const [loading, setLoading] = useState(false);
 
-const PlaylistCard = ({playlistName,playlistId,noSongs}) => {
-    const {setFetchPlaylist} = useContext(FetchContext)
-    const {song,songList,setSongList,__URL__} = useContext(SongContext)
-    const {list,dispatchList} = useContext(QueueContext)
-
-    const [loading,setLoading] = useState(false)
-
-    // Adding song to playlist
-    const addSongToPlaylist = async () => {
-      console.log(list)
-        if(list.length === 0) return alert("Please select a song");
-        setLoading(true)
-        const headers = {
-            "Content-Type": "application/json",
-            "X-Auth-Token": localStorage.getItem("access_token"),
-            };
-        const {data,status} = await axios.post(`${__URL__}/api/v1/playlist/add/${playlistId}`,list,{headers})
-        if(status === 200){
-            alert("Song added to playlist")
-            setFetchPlaylist(prev => !prev)
-            dispatchList({type:"REMOVE_SONG",payload:list[0]['title']})
-        } 
-        setLoading(false)
-         
+  const handleAddSongToPlaylist = async () => {
+    if (pendingPlaylistSongs.length === 0) {
+      alert("Select a song from the Songs page first to add it here.");
+      return;
     }
 
+    try {
+      setLoading(true);
+      await playlistsApi.addSong(playlistId, pendingPlaylistSongs[0]);
+      alert("Song added to playlist");
+      clearPendingPlaylistSong();
+      triggerPlaylistRefresh();
+    } catch (error) {
+      alert(getErrorMessage(error, "Failed to add song to playlist"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="flex border-b-2 pb-4 items-center justify-between">
-      <Link to={`/playlist/${playlistId}`} className="flex space-x-5">
-        <img src={playlist} alt="" className="w-20" />
+    <div className="flex border-b border-slate-700 pb-4 items-center justify-between">
+      <Link
+        to={`/playlist/${playlistId}`}
+        className="flex items-center space-x-4 hover:text-[#ffd700] transition-colors"
+      >
+        <img
+          src={playlistImg}
+          alt={playlistName}
+          className="w-16 h-16 rounded object-cover"
+        />
         <div>
-          <p>{playlistName}</p>
-          <p>Songs - {noSongs}</p>
+          <p className="text-lg font-semibold text-white">{playlistName}</p>
+          <p className="text-sm text-gray-400">Songs - {noSongs}</p>
         </div>
       </Link>
-      <button onClick={addSongToPlaylist}>
-        <CgPlayListAdd size={35} />
+      <button
+        type="button"
+        onClick={handleAddSongToPlaylist}
+        disabled={loading}
+        title={
+          pendingPlaylistSongs.length > 0
+            ? `Add "${pendingPlaylistSongs[0].title}" to this playlist`
+            : "Add selected song to playlist"
+        }
+        className="p-2 text-teal-200 hover:text-[#ffd700] disabled:opacity-50 transition-colors"
+      >
+        <CgPlayListAdd size={32} />
       </button>
     </div>
   );

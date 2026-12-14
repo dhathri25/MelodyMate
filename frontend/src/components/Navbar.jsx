@@ -1,170 +1,151 @@
-import React, { useContext } from "react";
-import { SidebarContext } from "../Context/SibebarContext";
+import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { GoHome } from "react-icons/go";
-import { ImBlog } from "react-icons/im";
-import { TfiWrite } from "react-icons/tfi";
+import { GiMusicSpell } from "react-icons/gi";
+import { FiUpload, FiMenu } from "react-icons/fi";
 import { CgPlayList } from "react-icons/cg";
-import { GiMusicSpell } from 'react-icons/gi'
 import { BiWindowClose } from "react-icons/bi";
-import { BsFillMenuAppFill } from "react-icons/bs";
-import { FiMenu } from "react-icons/fi";
 
+import { useSidebar } from "../context/SidebarContext";
+import { useAuth } from "../context/AuthContext";
 import "../utils/style.css";
-import Logo from "../assets/Logo";
+
 const Navbar = () => {
-  const sideBar = useContext(SidebarContext);
-  const toggleMenu = () => {
-    sideBar.setShowMenu(!sideBar.showMenu);
-  };
-  const token = localStorage.getItem("access_token");
+  const { showMenu, setShowMenu } = useSidebar();
+  const { isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
 
-  const logOut = () => {
-    localStorage.removeItem("access_token");
+  const toggleMenu = () => setShowMenu((prev) => !prev);
+  const closeMenu = () => setShowMenu(false);
+
+  const handleLogout = () => {
+    logout();
+    closeMenu();
     navigate("/");
   };
+
   return (
-    <header className="z-50 w-full sticky bg-gray-900 text-white top-0 flex flex-col justify-between items-center py-1 lg:py-5 px-10 font-space shadow-2xl h-14 lg:h-16 ">
-      <nav className=" mx-auto w-full flex justify-between items-center sticky top-5">
-        <Link to={'/'} className="w-32 text-white">
-          {/* <Logo /> */}
+    <header className="z-50 w-full sticky bg-gray-900 text-white top-0 flex flex-col justify-between items-center py-1 lg:py-5 px-6 lg:px-10 shadow-2xl h-14 lg:h-16">
+      <nav className="mx-auto w-full flex justify-between items-center">
+        <Link to="/" onClick={closeMenu} className="text-xl font-bold text-white hover:text-[#ffd700] transition-colors">
           MelodyMate
         </Link>
+
         <button
+          type="button"
           onClick={toggleMenu}
           className="lg:hidden p-2 rounded-md text-gray-300 hover:text-white hover:bg-gray-700 transition-colors duration-200"
           aria-label="Toggle Menu"
         >
-          <FiMenu size={25} /> {/* Use the new icon here */}
+          <FiMenu size={25} />
         </button>
 
-      {/* ------------Mobile Nav------------ */}
-      <div
-        className={`lg:hidden text-2xl flex flex-col bg-gray-900 w-64 fixed z-50 top-0 p-6 h-screen items-start justify-start space-y-8 pt-20 transition-transform duration-300 ease-in-out ${sideBar.showMenu ? "right-0 transform-none" : "-right-64 transform"
+        {/* Mobile Nav */}
+        <div
+          className={`lg:hidden text-xl flex flex-col bg-gray-900 w-64 fixed z-50 top-0 p-6 h-screen items-start justify-start space-y-6 pt-20 transition-transform duration-300 ease-in-out shadow-2xl ${
+            showMenu ? "right-0 translate-x-0" : "right-0 translate-x-full"
           }`}
-      >
+        >
+          <Link to="/" onClick={closeMenu} className="flex items-center space-x-3 hover:text-[#ffd700]">
+            <GoHome />
+            <span>Home</span>
+          </Link>
+          <Link to="/explore" onClick={closeMenu} className="flex items-center space-x-3 hover:text-[#ffd700]">
+            <GiMusicSpell />
+            <span>Songs</span>
+          </Link>
+          <Link to="/upload" onClick={closeMenu} className="flex items-center space-x-3 hover:text-[#ffd700]">
+            <FiUpload />
+            <span>Upload</span>
+          </Link>
+          <Link to="/playlists" onClick={closeMenu} className="flex items-center space-x-3 hover:text-[#ffd700]">
+            <CgPlayList />
+            <span>Playlists</span>
+          </Link>
 
-        <Link to="/" className="flex justify-center items-center space-x-2">
-          <GoHome />
-          <span className="">Home</span>
-        </Link>
-        <Link
-          to="/explore"
-          className="flex justify-center items-center space-x-2"
-        >
-          <GiMusicSpell />
-          <span>Songs</span>
-        </Link>
-        <Link
-          to="/upload"
-          className="flex justify-center items-center space-x-2"
-        >
-          <TfiWrite />
-          <span>Upload</span>
-        </Link>
-        <Link
-          to="/playlists"
-          className="flex justify-center items-center space-x-2"
-        >
-          <CgPlayList />
-          <span>Playlist</span>
-        </Link>
+          {isAuthenticated ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="bg-[#ffd700] px-5 py-1.5 rounded-md shadow-lg text-[#7d0000] text-sm font-semibold"
+            >
+              Log Out
+            </button>
+          ) : (
+            <div className="flex flex-col space-y-3 w-full">
+              <Link
+                to="/login"
+                onClick={closeMenu}
+                className="bg-[#ffd700] px-5 py-1.5 rounded-md shadow-lg text-[#7d0000] text-sm font-semibold text-center"
+              >
+                Log In
+              </Link>
+              <Link
+                to="/register"
+                onClick={closeMenu}
+                className="bg-[#ffd700] px-5 py-1.5 rounded-md shadow-lg text-[#7d0000] text-sm font-semibold text-center"
+              >
+                Sign Up
+              </Link>
+            </div>
+          )}
 
-        {token ? (
           <button
-            onClick={logOut}
-            className="bg-[#ffd700] px-5 py-1 rounded-md lg:rounded-xl shadow-lg text-[#7d0000] text-sm"
+            type="button"
+            onClick={closeMenu}
+            className="flex items-center text-base space-x-2 text-gray-300 hover:text-white pt-4"
           >
-            Log Out
+            <BiWindowClose />
+            <span>Close</span>
           </button>
-        ) : (
-          <>
-            <Link
-              to={"/login"}
-              className="bg-[#ffd700] px-5 py-1 rounded-md lg:rounded-xl shadow-lg text-[#7d0000] text-sm"
-            >
-              Log In
-            </Link>
-            <Link
-              to={"/register"}
-              className="bg-[#ffd700] px-5 py-1 rounded-md lg:rounded-xl shadow-lg text-[#7d0000] text-sm"
-            >
-              Sign Up
-            </Link>
-          </>
-        )}
-        <button
-          onClick={toggleMenu}
-          className="flex justify-center text-lg items-center space-x-2"
-        >
-          <BiWindowClose />
-          <span>Close</span>
-        </button>
-      </div>
+        </div>
 
+        {/* Desktop Nav */}
+        <div className="hidden lg:flex justify-between items-center space-x-8 text-white text-lg">
+          <Link to="/" className="flex items-center space-x-2 hover:text-[#ffd700] transition-colors">
+            <GoHome />
+            <span>Home</span>
+          </Link>
+          <Link to="/explore" className="flex items-center space-x-2 hover:text-[#ffd700] transition-colors">
+            <GiMusicSpell />
+            <span>Songs</span>
+          </Link>
+          <Link to="/upload" className="flex items-center space-x-2 hover:text-[#ffd700] transition-colors">
+            <FiUpload />
+            <span>Upload</span>
+          </Link>
+          <Link to="/playlists" className="flex items-center space-x-2 hover:text-[#ffd700] transition-colors">
+            <CgPlayList />
+            <span>Playlists</span>
+          </Link>
 
-      {/* -------Desk Nav---------- */}
-      <div
-        className={
-          "hidden lg:flex justify-between  items-center space-x-10 text-white lg:text-xl"
-        }
-      >
-        <Link
-          to="/"
-          className="flex justify-center  items-center space-x-2"
-        >
-          <GoHome />
-          <span className="">Home</span>
-        </Link>
-        <Link
-          to="/explore"
-          className="flex justify-center items-center space-x-2"
-        >
-          <ImBlog />
-          <span>Songs</span>
-        </Link>
-        <Link
-          to="/upload"
-          className="flex justify-center  items-center space-x-2"
-        >
-          <TfiWrite />
-          <span>Upload</span>
-        </Link>
-        <Link
-          to="/playlists"
-          className="flex justify-center  items-center space-x-2"
-        >
-          <TfiWrite />
-          <span>Playlists</span>
-        </Link>
-
-        {token ? (
-          <button
-            onClick={logOut}
-            className="bg-[#ffd700] px-5 py-1 rounded-md lg:rounded-xl shadow-lg text-[#7d0000] text-sm hover:animate-pulse"
-          >
-            Log Out
-          </button>
-        ) : (
-          <>
-            <Link
-              to={"/login"}
-              className="bg-[#ffd700] px-5 py-1 rounded-md lg:rounded-xl shadow-lg text-[#7d0000] text-sm hover:animate-bounce"
+          {isAuthenticated ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="bg-[#ffd700] px-5 py-1.5 rounded-xl shadow-lg text-[#7d0000] text-sm font-semibold hover:opacity-90 transition-opacity"
             >
-              Log In
-            </Link>
-            <Link
-              to={"/register"}
-              className="bg-[#ffd700] px-5 py-1 rounded-md lg:rounded-xl shadow-lg text-[#7d0000] text-sm hover:animate-bounce"
-            >
-              Sign Up
-            </Link>
-          </>
-        )}
-      </div>
-    </nav>
-    </header >
+              Log Out
+            </button>
+          ) : (
+            <div className="flex items-center space-x-3">
+              <Link
+                to="/login"
+                className="bg-[#ffd700] px-5 py-1.5 rounded-xl shadow-lg text-[#7d0000] text-sm font-semibold hover:opacity-90 transition-opacity"
+              >
+                Log In
+              </Link>
+              <Link
+                to="/register"
+                className="bg-[#ffd700] px-5 py-1.5 rounded-xl shadow-lg text-[#7d0000] text-sm font-semibold hover:opacity-90 transition-opacity"
+              >
+                Sign Up
+              </Link>
+            </div>
+          )}
+        </div>
+      </nav>
+    </header>
   );
 };
 

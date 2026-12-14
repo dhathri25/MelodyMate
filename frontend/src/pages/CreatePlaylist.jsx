@@ -1,131 +1,168 @@
-import React, { useEffect, useContext } from "react";
-import axios from "axios";
-import PlaylistCard from "../components/PlaylistCard";
-
-//Importing Context
-import { SidebarContext } from "../Context/SibebarContext";
-import { FetchContext } from "../Context/FetchContext";
-import { SongContext } from "../Context/SongContext";
-import { QueueContext } from "../Context/QueueContex";
-
+import React, { useEffect, useState } from "react";
 import { GrFormAdd } from "react-icons/gr";
-
+import PlaylistCard from "../components/PlaylistCard";
+import { playlistsApi } from "../api/services";
+import { getErrorMessage } from "../api/client";
+import { useSidebar } from "../context/SidebarContext";
+import { useFetch } from "../context/FetchContext";
+import { useAuth } from "../context/AuthContext";
+import { usePlayer } from "../context/PlayerContext";
 
 const CreatePlaylist = () => {
-  const {fetchPlaylist} = useContext(FetchContext)
-  const { showMenu, setShowMenu } = useContext(SidebarContext);
-  const {__URL__} = useContext(SongContext)
-  const {list} = useContext(QueueContext)
-  console.log(list)
-  const [cretePlaylist, setCreatePlaylist] = React.useState(false);
-  const [playlists, setPlaylists] = React.useState(null);
-  const [loading, setLoading] = React.useState(false);
+  const { fetchPlaylist, triggerPlaylistRefresh } = useFetch();
+  const { setShowMenu } = useSidebar();
+  const { isAuthenticated } = useAuth();
+  const { pendingPlaylistSongs, clearPendingPlaylistSong } = usePlayer();
 
-  // Open Create playlist card
-  const createCardOpen = () => {
-    setCreatePlaylist(true);
-  };
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [playlistName, setPlaylistName] = useState("");
+  const [playlists, setPlaylists] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
-  //Close create playlist card
-  const createCardClose = () => {
-    setCreatePlaylist(false);
-  };
+  useEffect(() => {
+    setShowMenu(false);
+    if (!isAuthenticated) {
+      setLoading(false);
+      return;
+    }
 
-  let token = localStorage.getItem("access_token") || null;
-  const headers = {
-    "Content-Type": "application/json",
-    "X-Auth-Token": localStorage.getItem("access_token"),
-  };
+    let isMounted = true;
+    const loadPlaylists = async () => {
+      try {
+        setLoading(true);
+        setError("");
+        const data = await playlistsApi.getAll();
+        if (isMounted) setPlaylists(data);
+      } catch (err) {
+        if (isMounted) {
+          setError(getErrorMessage(err, "Failed to load playlists"));
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
 
-  // Create a playlist
-  const createPlaylist = async () => {
-    if(!token) return alert("Please login to create a playlist")
-    const playlistName = document.getElementById("playlistName").value;
-    if (playlistName === "") return alert("Please enter a playlist name");
-    const {data,status} = await axios.post(
-      `${__URL__}/api/v1/playlist/create`,
-      { playlistName },
-      { headers }
-    );
-    if(status === 200){
-      alert("Playlist created successfully")
-      setCreatePlaylist(false)
-      setLoading(true)
-      setPlaylists(null)
-      fetchPlaylists()
-      setLoading(false)
+    loadPlaylists();
+    return () => {
+      isMounted = false;
+    };
+  }, [fetchPlaylist, isAuthenticated, setShowMenu]);
+
+  const handleCreatePlaylist = async (e) => {
+    e.preventDefault();
+    if (!isAuthenticated) {
+      alert("Please login to create a playlist");
+      return;
+    }
+    const trimmedName = playlistName.trim();
+    if (!trimmedName) {
+      alert("Please enter a playlist name");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await playlistsApi.create(trimmedName);
+      setPlaylistName("");
+      setIsModalOpen(false);
+      triggerPlaylistRefresh();
+    } catch (err) {
+      alert(getErrorMessage(err, "Failed to create playlist"));
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  // fetching playlists
-  const fetchPlaylists = async () => {
-    const { data } = await axios.get(`${__URL__}/api/v1/playlist`, {
-      headers,
-    });
-    setPlaylists(data["playlists"]);
-  };
-
-
-  useEffect(() => {
-    if (showMenu) setShowMenu(false);
-    setLoading(true);
-    fetchPlaylists();
-    setLoading(false);
-  }, [fetchPlaylist]);
-
   return (
-    <div className="bg-slate-800 text-teal-200 flex justify-start flex-col p-5 space-y-10 min-h-screen pb-32 ">
-      <p className="text-2xl">All Playlists</p>
+    <div className="bg-slate-800 text-teal-200 flex justify-start flex-col p-5 space-y-6 min-h-screen pb-32">
+      <div className="lg:w-[70vw] w-full mx-auto space-y-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold">All Playlists</h1>
+        </div>
 
-      {/* <---------------------------Playlist cards-----------------> */}
-      {loading && playlists == null ? (
-        <div>loading...</div>
-      ) : !loading && playlists ? (
-        playlists.map((playlist) => {
-          return (
-            <PlaylistCard
-              key={playlist._id}
-              playlistName={playlist.playlistName}
-              playlistId={playlist._id}
-              noSongs={playlist.songs.length}
-            />
-          );
-        })
-      ) : (
-        <div className="flex justify-center items-center text-2xl">No Playlists Found</div>
-      )}
-      {/* <---------------------------Create playlist button and card-----------------> */}
-
-      <div
-        onClick={createCardOpen}
-        className="bg-[#ffd700] fixed rounded-xl px-2 text-lg  bottom-20 right-5 flex justify-center items-center space-x-1 cursor-pointer"
-      >
-        <GrFormAdd />
-        <span className="text-gray-900">Create Playlist</span>
-      </div>
-      {/* Create PlayList Card */}
-      {cretePlaylist && (
-        <div className="bg-gray-900 fixed top-0 left-0 w-full h-full flex justify-center items-center">
-          <div className="bg-white p-10 flex flex-col justify-center items-center space-y-5 rounded-xl relative">
+        {pendingPlaylistSongs.length > 0 && (
+          <div className="bg-gray-900 border border-[#ffd700] rounded-lg px-4 py-3 flex items-center justify-between text-sm text-white">
+            <span>
+              Click the add icon on any playlist to add{" "}
+              <strong>{pendingPlaylistSongs[0].title}</strong>.
+            </span>
             <button
-              onClick={createCardClose}
-              className="absolute top-2 right-5 text-black"
+              type="button"
+              onClick={clearPendingPlaylistSong}
+              className="text-gray-400 hover:text-white ml-4"
             >
-              close
-            </button>
-            <input
-              type="text"
-              id="playlistName"
-              placeholder="Playlist Name"
-              className="w-3/4 h-10 outline-none border-b-black text-gray-900 border-b-[1px]"
-            />
-            <button
-              onClick={createPlaylist}
-              className="bg-[#ffd700] px-5 py-1 rounded-md lg:rounded-xl shadow-lg text-[#7d0000] text-sm "
-            >
-              Create
+              Cancel
             </button>
           </div>
+        )}
+
+        {loading ? (
+          <div className="text-gray-300">Loading playlists...</div>
+        ) : error ? (
+          <div className="text-red-400">{error}</div>
+        ) : playlists.length > 0 ? (
+          <div className="space-y-4">
+            {playlists.map((playlist) => (
+              <PlaylistCard
+                key={playlist._id}
+                playlistName={playlist.playlistName}
+                playlistId={playlist._id}
+                noSongs={playlist.songs?.length || 0}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="flex justify-center items-center text-xl text-gray-400 py-12">
+            No Playlists Found
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setIsModalOpen(true)}
+        className="bg-[#ffd700] fixed rounded-xl px-4 py-2 text-base font-semibold bottom-24 right-5 flex justify-center items-center space-x-1 shadow-xl hover:opacity-90"
+      >
+        <GrFormAdd size={20} />
+        <span className="text-gray-900">Create Playlist</span>
+      </button>
+
+      {isModalOpen && (
+        <div
+          onClick={() => setIsModalOpen(false)}
+          className="bg-gray-900/80 fixed inset-0 z-50 flex justify-center items-center px-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleCreatePlaylist}
+            className="bg-white p-8 flex flex-col justify-center items-center space-y-5 rounded-xl relative w-full max-w-sm shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="absolute top-3 right-4 text-sm text-gray-600 hover:text-black"
+            >
+              Close
+            </button>
+            <h2 className="text-lg font-bold text-gray-900">New Playlist</h2>
+            <input
+              type="text"
+              value={playlistName}
+              onChange={(e) => setPlaylistName(e.target.value)}
+              placeholder="Playlist Name"
+              className="w-full h-10 px-2 outline-none border-b-gray-400 text-gray-900 border-b focus:border-purple-800"
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={submitting}
+              className="bg-[#ffd700] px-6 py-2 rounded-xl shadow-md text-[#7d0000] text-sm font-semibold disabled:opacity-50"
+            >
+              {submitting ? "Creating..." : "Create"}
+            </button>
+          </form>
         </div>
       )}
     </div>

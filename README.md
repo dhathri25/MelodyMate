@@ -1,102 +1,119 @@
 # MelodyMate 🎶
 
-**MelodyMate** is a dynamic, modern music streaming application that lets users explore, create, and share music seamlessly. With a clean design and powerful features, it delivers an exceptional listening experience on both web and mobile platforms.
-
----
-
-## 🚀 Features
-
-* 🎧 **Stream Millions of Songs** — Explore an extensive, genre-spanning catalog.
-* 📂 **Custom Playlists** — Build, edit, and share playlists effortlessly.
-* 🎵 **High-Quality Audio** — Enjoy crystal-clear, immersive sound.
-* 🌐 **Social Features** — Connect, share, and collaborate with fellow music enthusiasts.
-* 🔎 **Smart Recommendations** — Personalized suggestions based on listening habits.
-* 🔒 **Secure Accounts** — Register, log in, and manage your profile with ease.
+**MelodyMate** is a full-stack music streaming web application built with **React**, **Vite**, **Tailwind CSS**, **Node.js**, **Express**, and **MongoDB (Mongoose + GridFS)**. Users can register, log in, upload audio tracks (up to 50 MB via memory-buffered / chunked GridFS upload), stream songs with range-based seeking, and manage personal playlists.
 
 ---
 
 ## 📁 Project Structure
 
-```
-MelodyMate/
-│
-├── frontend/       # React.js / HTML / CSS / JavaScript frontend
-│   ├── src/
-│   ├── public/
+```text
+MelodyMate-main/
+├── api/
+│   └── index.js                  # Vercel Serverless Function entry (delegates to backend/app.js)
+├── backend/
+│   ├── config/
+│   │   └── db.js                 # Cached Mongoose & GridFS connection
+│   ├── controllers/
+│   │   ├── authController.js     # Register & login handlers (with legacy email compatibility)
+│   │   ├── playlistController.js # Playlist CRUD & song management
+│   │   └── songController.js     # Direct & chunked GridFS upload, delete, list & Range streaming
+│   ├── middlewares/
+│   │   ├── authMiddleware.js     # JWT verification
+│   │   ├── errorMiddleware.js    # 404 & centralized JSON error handler
+│   │   └── uploadMiddleware.js   # Multer memoryStorage audio filter (no disk dependency)
+│   ├── models/
+│   │   ├── Playlist.js
+│   │   ├── Song.js
+│   │   ├── UploadSession.js      # Temporary TTL-backed metadata for chunked GridFS uploads
+│   │   └── User.js
+│   ├── routes/
+│   │   ├── authRoutes.js
+│   │   ├── playlistRoutes.js
+│   │   └── songRoutes.js
+│   ├── app.js                    # Express app export (used by both local server & Vercel)
+│   ├── server.js                 # Local development server
+│   ├── .env.example
 │   └── package.json
 │
-├── backend/        # Node.js / Express.js / Database logic
+├── frontend/
+│   ├── public/
 │   ├── src/
+│   │   ├── api/
+│   │   │   ├── client.js         # Axios instance (same-origin in prod, localhost:1337 in dev)
+│   │   │   └── services.js       # authApi, songsApi (auto-chunked >3.5MB), playlistsApi
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── context/
+│   │   ├── pages/
+│   │   ├── App.jsx
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── .env.example
+│   ├── index.html
 │   ├── package.json
-│   └── ...
+│   ├── tailwind.config.cjs
+│   └── vite.config.js
 │
-└── README.md       # Project documentation
+├── package.json
+├── vercel.json                   # Single-project Vercel build & rewrite rules
+├── .vercelignore
+└── README.md
 ```
 
 ---
 
-## 🛠️ Installation
+## 🛠️ Local Development Setup
 
-### 1️⃣ Clone the Repository
+### Prerequisites
+* **Node.js** (v18+ recommended)
+* **MongoDB** (local MongoDB Community Server or MongoDB Atlas cluster)
 
-```bash
-git clone https://github.com/yourusername/MelodyMate.git
-cd MelodyMate
+### 1️⃣ Configure Environment Variables
+
+Create `backend/.env` from `backend/.env.example`:
+
+```env
+PORT=1337
+MONGO_URI=mongodb://127.0.0.1:27017/music_streaming
+MONGO_DB_NAME=music_streaming
+JWT_SECRET=replace_with_a_strong_random_secret
+CORS_ORIGIN=http://localhost:5173
 ```
 
-### 2️⃣ Setup the Backend
+### 2️⃣ Run the Backend
 
 ```bash
 cd backend
 npm install
-npm start
+npm run dev   # or: npm start
 ```
 
-* The backend runs on `http://localhost:5000` (by default).
+* API runs on `http://localhost:1337` (health check: `GET /api/v1/health`).
 
-### 3️⃣ Setup the Frontend
+### 3️⃣ Run the Frontend
 
-Open a new terminal window:
+Open a second terminal:
 
 ```bash
 cd frontend
 npm install
-npm start
+npm run dev
 ```
 
-* The frontend runs on `http://localhost:3000`.
+* App runs on `http://localhost:5173`.
 
 ---
 
-## 📝 Usage
+## 🚀 Vercel Deployment (Single Project)
 
-* **Browse & Play** — Discover trending, new, and recommended music.
-* **Search** — Quickly locate your favorite songs, artists, or albums.
-* **Personal Library** — Save favorites and organize playlists.
-* **Playback Controls** — Enjoy intuitive play, pause, skip, and volume features.
-* **User Profiles** — Personalize your experience and connect with others.
-
----
-
-## 🤝 Contributing
-
-Contributions are always welcome!
-Please fork the repository, create a feature branch, and submit a pull request with detailed explanations.
-
----
-
-## 📄 License
-
-Distributed under the MIT License. See (LICENSE) for more information.
-
----
-
-## 👨‍💻 Author
-
-* **Dhathri Putty** — [Your GitHub](https://github.com/yourusername)
-
----
-
-## 🌟 Acknowledgements
-
-A huge shoutout to the open-source community and all contributors who’ve helped shape MelodyMate!
+* **Root Directory**: `.`
+* **Install Command**: `npm install --prefix backend && npm install --prefix frontend` (configured in `vercel.json`)
+* **Build Command**: `npm run build --prefix frontend` (configured in `vercel.json`)
+* **Output Directory**: `frontend/dist` (configured in `vercel.json`)
+* **Required Vercel Environment Variables**:
+  * `MONGO_URI` (MongoDB Atlas connection string)
+  * `MONGO_DB_NAME=music_streaming` (recommended to preserve existing database)
+  * `JWT_SECRET`
+* **Optional Vercel Environment Variables**:
+  * `CORS_ORIGIN` (not required for same-origin requests; add your custom domain if needed)
+  * `VITE_API_URL` (leave unset for same-origin `/api/v1`)

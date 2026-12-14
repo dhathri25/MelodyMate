@@ -1,94 +1,119 @@
-import React, { useEffect, useState,useContext } from "react";
-import axios from "axios";
+import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { FetchContext } from "../Context/FetchContext";
-import { SongContext } from "../Context/SongContext";
-import PlaylilstSong from "../components/PlaylilstSong";
 import { MdDeleteForever } from "react-icons/md";
+import PlaylistSong from "../components/PlaylistSong";
+import { playlistsApi } from "../api/services";
+import { getErrorMessage } from "../api/client";
+import { useFetch } from "../context/FetchContext";
 
 const Playlist = () => {
-  const { id } = useParams();  //gettnig the id from the url
-  const navigate = useNavigate(); // for navigation
-  const [playList, setPlayList] = useState(null); // state for the playlist
-  const [loading, setLoading] = useState(false);
-  const {fetchPlaylist} = useContext(FetchContext)
-  const {__URL__} = useContext(SongContext)
-  
-  // headers for the api calls
-  const headers = {
-    "Content-Type": "application/json",
-    "X-Auth-Token": localStorage.getItem("access_token"),
-  };
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { fetchPlaylist } = useFetch();
 
-  // delete playlist
-  const deletePlaylist = async () => {
-    setLoading(true);
-    const { data, status } = await axios.delete(
-      `https://music-player-app-backend-yq0c.onrender.com/api/v1/playlist/delete/${id}`,
-      { headers }
-    );
-    if (status === 200) {
-      setLoading(false);
+  const [playlist, setPlaylist] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadPlaylist = async () => {
+      try {
+        setLoading(true);
+        setError("");
+        const data = await playlistsApi.getById(id);
+        if (isMounted) setPlaylist(data);
+      } catch (err) {
+        if (isMounted) {
+          setError(getErrorMessage(err, "Failed to load playlist"));
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadPlaylist();
+    return () => {
+      isMounted = false;
+    };
+  }, [id, fetchPlaylist]);
+
+  const handleDelete = async () => {
+    if (!window.confirm("Are you sure you want to delete this playlist?")) {
+      return;
+    }
+    try {
+      setDeleting(true);
+      await playlistsApi.remove(id);
       alert("Playlist deleted successfully");
       navigate("/playlists");
+    } catch (err) {
+      alert(getErrorMessage(err, "Failed to delete playlist"));
+      setDeleting(false);
     }
   };
 
-  // confirm delete and handle delete
-  const handleDelete = () => {
-    if (window.confirm("Are you sure you want to delete this playlist?")) {
-      deletePlaylist();
-    }
-  };
-
-  // get playlist
-  const getPlaylist = async () => {
-    const { data } = await axios.get(
-      `${__URL__}/api/v1/playlist/${id}`,
-      { headers }
-    );
-    setPlayList(data["playlist"]);
-  };
-
-  // fetch playlist on load
-  useEffect(() => {
-    getPlaylist();
-  }, [fetchPlaylist]);
-
-  return loading || playList === null ? (
-    <div>Loading...</div>
-  ) : !loading && playList !== null ? (
-    <div className="bg-slate-800 text-white p-5 min-h-screen space-y-5 flex flex-col lg:items-center">
-      <div className="lg:mt-10 flex justify-between items-center px-1 lg:w-[70vw]">
-        <div>
-          <h2 className="text-xl lg:text-4xl">{playList.playlistName}</h2>
-          <p className="text-md lg:text-lg`">Songs - {playList.songs.length} </p>
-        </div>
-        <div>
-          <button onClick={handleDelete}>
-            <MdDeleteForever size={25} />
-          </button>
-        </div>
+  if (loading) {
+    return (
+      <div className="bg-slate-800 text-gray-300 p-8 min-h-screen text-center">
+        Loading playlist...
       </div>
-      <div className="space-y-2">
-        {playList.songs.length === 0 ? (
-          <div>No songs in this playlist</div>
+    );
+  }
+
+  if (error || !playlist) {
+    return (
+      <div className="bg-slate-800 text-red-400 p-8 min-h-screen text-center">
+        {error || "Playlist not found."}
+      </div>
+    );
+  }
+
+  const songs = playlist.songs || [];
+
+  return (
+    <div className="bg-slate-800 text-white p-5 pb-28 min-h-screen space-y-5 flex flex-col lg:items-center">
+      <div className="lg:mt-10 flex justify-between items-center px-1 w-full lg:w-[70vw]">
+        <div>
+          <h2 className="text-xl lg:text-4xl font-bold">
+            {playlist.playlistName}
+          </h2>
+          <p className="text-sm lg:text-lg text-gray-300">
+            Songs - {songs.length}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleDelete}
+          disabled={deleting}
+          title="Delete playlist"
+          className="text-red-400 hover:text-red-300 disabled:opacity-50 p-2"
+        >
+          <MdDeleteForever size={28} />
+        </button>
+      </div>
+
+      <div className="space-y-2 w-full">
+        {songs.length === 0 ? (
+          <div className="text-center text-gray-400 py-10">
+            No songs in this playlist yet.
+          </div>
         ) : (
-          playList.songs.map((song, index) => {
-            return (
-              <PlaylilstSong
-                key={index}
-                title={song.title}
-                artistName={song.artistName}
-                songSrc={song.songSrc}
-                playlistId={id}
-              />
-            );
-          })
+          songs.map((song, index) => (
+            <PlaylistSong
+              key={`${song.songSrc}-${index}`}
+              title={song.title}
+              artistName={song.artistName}
+              songSrc={song.songSrc}
+              playlistId={id}
+              playlistSongs={songs}
+            />
+          ))
         )}
       </div>
     </div>
-  ) : null;
+  );
 };
 
 export default Playlist;
