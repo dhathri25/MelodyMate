@@ -1,0 +1,94 @@
+import { createBrowserRouter, RouterProvider, Outlet } from "react-router-dom";
+
+import Navbar from "./components/Navbar";
+import AudioPlayer from "./components/AudioPlayer";
+import ProtectedRoute from "./components/ProtectedRoute";
+import Home from "./pages/Home";
+import Songs from "./pages/Songs";
+import UploadSong from "./pages/UploadSong";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import CreatePlaylist from "./pages/CreatePlaylist";
+import Playlist from "./pages/Playlist";
+
+import { AuthProvider } from "./context/AuthContext";
+import { SidebarProvider } from "./context/SidebarContext";
+import { FetchProvider } from "./context/FetchContext";
+import { PlayerProvider } from "./context/PlayerContext";
+
+const Layout = () => {
+  return (
+    <div className="relative z-0 w-full min-h-screen">
+      <Navbar />
+      <main>
+        <Outlet />
+      </main>
+      <AudioPlayer />
+    </div>
+  );
+};
+
+const router = createBrowserRouter([
+  {
+    path: "/",
+    element: <Layout />,
+    children: [
+      {
+        path: "/",
+        element: <Home />,
+      },
+      {
+        path: "/explore",
+        element: <Songs />,
+      },
+      {
+        path: "/upload",
+        element: (
+          <ProtectedRoute>
+            <UploadSong />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "/playlists",
+        element: (
+          <ProtectedRoute>
+            <CreatePlaylist />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "/playlist/:id",
+        element: (
+          <ProtectedRoute>
+            <Playlist />
+          </ProtectedRoute>
+        ),
+      },
+    ],
+  },
+  {
+    path: "/login",
+    element: <Login />,
+  },
+  {
+    path: "/register",
+    element: <Register />,
+  },
+]);
+
+const App = () => {
+  return (
+    <AuthProvider>
+      <SidebarProvider>
+        <FetchProvider>
+          <PlayerProvider>
+            <RouterProvider router={router} />
+          </PlayerProvider>
+        </FetchProvider>
+      </SidebarProvider>
+    </AuthProvider>
+  );
+};
+
+export default App;
