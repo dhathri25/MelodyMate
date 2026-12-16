@@ -106,6 +106,11 @@ const Playlist = () => {
               title={song.title}
               artistName={song.artistName}
               songSrc={song.songSrc}
+              artworkUrl={song.artworkUrl}
+              sourceType={song.sourceType}
+              license={song.license}
+              licenseUrl={song.licenseUrl}
+              attribution={song.attribution}
               playlistId={id}
               playlistSongs={songs}
             />

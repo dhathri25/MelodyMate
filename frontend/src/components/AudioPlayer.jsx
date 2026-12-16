@@ -16,6 +16,7 @@ const AudioPlayer = () => {
     audio,
     currentSong,
     isPlaying,
+    playbackError,
     togglePlayPause,
     playNext,
     playPrevious,
@@ -23,6 +24,13 @@ const AudioPlayer = () => {
 
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
+  const [artFailed, setArtFailed] = useState(false);
+
+  useEffect(() => {
+    setArtFailed(false);
+    setCurrentTime(0);
+    setDuration(currentSong?.duration || 0);
+  }, [currentSong]);
 
   useEffect(() => {
     const handleLoadedMetadata = () => {
@@ -48,10 +56,18 @@ const AudioPlayer = () => {
     setCurrentTime(nextTime);
   };
 
+  const artworkSrc =
+    !artFailed && currentSong?.artworkUrl ? currentSong.artworkUrl : stereo;
+
   return (
     <div className="fixed z-40 flex justify-between items-center bottom-0 right-0 left-0 bg-gray-900 border-t border-gray-800 text-white px-4 lg:px-8 py-2.5 shadow-2xl gap-4">
       <div className="flex items-center space-x-3 min-w-0 w-1/3">
-        <img src={stereo} alt="Album artwork" className="rounded-lg w-12 h-12 object-cover flex-shrink-0" />
+        <img
+          src={artworkSrc}
+          onError={() => setArtFailed(true)}
+          alt="Album artwork"
+          className="rounded-lg w-12 h-12 object-cover flex-shrink-0"
+        />
         <div className="min-w-0">
           <h3 className="text-sm lg:text-base font-medium truncate">
             {currentSong?.title || "No song selected"}
@@ -59,6 +75,25 @@ const AudioPlayer = () => {
           <p className="text-xs lg:text-sm text-gray-400 truncate">
             {currentSong?.artistName || "Select a track to play"}
           </p>
+          {currentSong?.sourceType === "jamendo" && (
+            <p className="text-[11px] text-amber-300/90 truncate">
+              {currentSong.licenseUrl || currentSong.externalReference ? (
+                <a
+                  href={currentSong.licenseUrl || currentSong.externalReference}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:underline"
+                >
+                  {currentSong.attribution || "Creative Commons via Jamendo"}
+                </a>
+              ) : (
+                currentSong.attribution || "Creative Commons via Jamendo"
+              )}
+            </p>
+          )}
+          {playbackError && (
+            <p className="text-[11px] text-red-400 truncate">{playbackError}</p>
+          )}
         </div>
       </div>
 

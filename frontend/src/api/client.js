@@ -22,8 +22,33 @@ const resolveApiBaseUrl = () => {
 
 export const API_BASE_URL = resolveApiBaseUrl();
 
-export const getStreamUrl = (filename) =>
-  `${API_BASE_URL}/api/v1/stream/${encodeURIComponent(filename)}`;
+export const getStreamUrl = (filenameOrUrl) => {
+  if (!filenameOrUrl) return "";
+  if (/^https?:\/\//i.test(filenameOrUrl)) {
+    return filenameOrUrl;
+  }
+  return `${API_BASE_URL}/api/v1/stream/${encodeURIComponent(filenameOrUrl)}`;
+};
+
+export const normalizeTrackData = (song = {}) => ({
+  _id: song._id || song.externalId || song.songSrc || song.song,
+  title: song.title || "Untitled",
+  artistName: song.artistName || song.artist || "Unknown Artist",
+  album: song.album || "",
+  songSrc: song.songSrc || song.streamUrl || song.song || "",
+  artworkUrl: song.artworkUrl || "",
+  sourceType: song.sourceType || "gridfs",
+  language: song.language || "",
+  genre: song.genre || "",
+  category: song.category || "",
+  duration: Number.isFinite(Number(song.duration)) ? Number(song.duration) : 0,
+  license: song.license || "",
+  licenseUrl: song.licenseUrl || "",
+  attribution: song.attribution || "",
+  externalReference: song.externalReference || "",
+  uploadedBy: song.uploadedBy || "",
+  file: song.file || "",
+});
 
 export const getErrorMessage = (error, fallback = "Something went wrong") =>
   error?.response?.data?.message ||

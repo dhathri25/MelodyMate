@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { getStreamUrl } from "../api/client";
+import { getStreamUrl, normalizeTrackData } from "../api/client";
 
 export const PlayerContext = createContext(null);
 
@@ -18,14 +18,17 @@ export const PlayerProvider = ({ children }) => {
 
   const [currentSong, setCurrentSong] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackError, setPlaybackError] = useState("");
   const [trackList, setTrackList] = useState([]);
   const [queue, setQueue] = useState([]);
   const [pendingPlaylistSongs, setPendingPlaylistSongs] = useState([]);
 
-  const startPlayback = useCallback((songData) => {
-    if (!songData?.songSrc) return;
+  const startPlayback = useCallback((rawSongData) => {
+    const songData = normalizeTrackData(rawSongData);
+    if (!songData.songSrc) return;
     const audio = audioRef.current;
     audio.pause();
+    setPlaybackError("");
     audio.src = getStreamUrl(songData.songSrc);
     audio.load();
     setCurrentSong(songData);
@@ -34,6 +37,7 @@ export const PlayerProvider = ({ children }) => {
       .then(() => setIsPlaying(true))
       .catch((err) => {
         console.error("Audio playback failed:", err);
+        setPlaybackError("Unable to start audio playback for this track.");
         setIsPlaying(false);
       });
   }, []);
@@ -41,7 +45,7 @@ export const PlayerProvider = ({ children }) => {
   const playSong = useCallback(
     (songData, listOfSongs) => {
       if (Array.isArray(listOfSongs) && listOfSongs.length > 0) {
-        setTrackList(listOfSongs);
+        setTrackList(listOfSongs.map((item) => normalizeTrackData(item)));
       }
       startPlayback(songData);
     },
@@ -52,10 +56,14 @@ export const PlayerProvider = ({ children }) => {
     if (!currentSong?.songSrc) return;
     const audio = audioRef.current;
     if (audio.paused) {
+      setPlaybackError("");
       audio
         .play()
         .then(() => setIsPlaying(true))
-        .catch((err) => console.error("Audio playback failed:", err));
+        .catch((err) => {
+          console.error("Audio playback failed:", err);
+          setPlaybackError("Unable to resume audio playback.");
+        });
     } else {
       audio.pause();
       setIsPlaying(false);
@@ -95,11 +103,11 @@ export const PlayerProvider = ({ children }) => {
   }, [trackList, currentSong, startPlayback]);
 
   const addToQueue = useCallback((songData) => {
-    setQueue((prev) => [...prev, songData]);
+    setQueue((prev) => [...prev, normalizeTrackData(songData)]);
   }, []);
 
   const addPendingPlaylistSong = useCallback((songData) => {
-    setPendingPlaylistSongs([songData]);
+    setPendingPlaylistSongs([normalizeTrackData(songData)]);
   }, []);
 
   const clearPendingPlaylistSong = useCallback(() => {
@@ -114,15 +122,21 @@ export const PlayerProvider = ({ children }) => {
     const handleEnded = () => playNextRef.current();
     const handlePlay = () => setIsPlaying(true);
     const handlePause = () => setIsPlaying(false);
+    const handleError = () => {
+      setIsPlaying(false);
+      setPlaybackError("Audio stream failed to load.");
+    };
 
     audio.addEventListener("ended", handleEnded);
     audio.addEventListener("play", handlePlay);
     audio.addEventListener("pause", handlePause);
+    audio.addEventListener("error", handleError);
 
     return () => {
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("play", handlePlay);
       audio.removeEventListener("pause", handlePause);
+      audio.removeEventListener("error", handleError);
       audio.pause();
     };
   }, []);
@@ -133,6 +147,7 @@ export const PlayerProvider = ({ children }) => {
         audio: audioRef.current,
         currentSong,
         isPlaying,
+        playbackError,
         queue,
         pendingPlaylistSongs,
         playSong,

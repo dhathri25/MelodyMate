@@ -10,17 +10,35 @@ const PlaylistSong = ({
   title,
   artistName,
   songSrc,
+  artworkUrl = "",
+  sourceType = "gridfs",
+  license = "",
+  licenseUrl = "",
+  attribution = "",
   playlistId,
   playlistSongs,
 }) => {
   const { triggerPlaylistRefresh } = useFetch();
   const { currentSong, isPlaying, playSong } = usePlayer();
   const [removing, setRemoving] = useState(false);
+  const [artFailed, setArtFailed] = useState(false);
 
   const isCurrent = currentSong?.songSrc === songSrc;
 
   const handlePlay = () => {
-    playSong({ title, artistName, songSrc }, playlistSongs);
+    playSong(
+      {
+        title,
+        artistName,
+        songSrc,
+        artworkUrl,
+        sourceType,
+        license,
+        licenseUrl,
+        attribution,
+      },
+      playlistSongs
+    );
   };
 
   const handleRemove = async () => {
@@ -36,6 +54,8 @@ const PlaylistSong = ({
     }
   };
 
+  const displayArt = !artFailed && artworkUrl ? artworkUrl : musicbg;
+
   return (
     <div
       className={`flex relative bg-gray-800 text-white justify-between items-center border-b border-gray-700 p-3 rounded-lg lg:w-[70vw] mx-auto ${
@@ -47,13 +67,21 @@ const PlaylistSong = ({
         className="flex items-center space-x-4 cursor-pointer flex-1 min-w-0"
       >
         <img
-          src={musicbg}
+          src={displayArt}
+          onError={() => setArtFailed(true)}
           alt={title}
           className="w-14 h-14 rounded object-cover flex-shrink-0"
         />
         <div className="text-sm lg:text-base min-w-0">
-          <div className="font-semibold truncate">
-            {title} {isCurrent && isPlaying ? "• Playing" : ""}
+          <div className="font-semibold truncate flex items-center gap-2">
+            <span className="truncate">
+              {title} {isCurrent && isPlaying ? "• Playing" : ""}
+            </span>
+            {sourceType === "jamendo" && (
+              <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex-shrink-0">
+                Jamendo CC
+              </span>
+            )}
           </div>
           <div className="text-gray-400 text-xs lg:text-sm truncate">
             {artistName}

@@ -7,6 +7,7 @@ import { connectDB } from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
 import songRoutes from "./routes/songRoutes.js";
 import playlistRoutes from "./routes/playlistRoutes.js";
+import catalogRoutes from "./routes/catalogRoutes.js";
 import { getSongs, streamSong } from "./controllers/songController.js";
 import { userJwtMiddleware } from "./middlewares/authMiddleware.js";
 import { errorHandler, notFound } from "./middlewares/errorMiddleware.js";
@@ -67,6 +68,7 @@ app.use("/api/v1", async (req, res, next) => {
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/song", userJwtMiddleware, songRoutes);
 app.use("/api/v1/playlist", userJwtMiddleware, playlistRoutes);
+app.use("/api/v1/catalog", catalogRoutes);
 app.get("/api/v1/stream/:filename", streamSong);
 app.get("/api/v1/songs", getSongs);
 

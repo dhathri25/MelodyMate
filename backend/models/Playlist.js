@@ -17,6 +17,31 @@ const playlistSongSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    artworkUrl: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    sourceType: {
+      type: String,
+      trim: true,
+      default: "gridfs",
+    },
+    license: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    licenseUrl: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    attribution: {
+      type: String,
+      trim: true,
+      default: "",
+    },
   },
   { _id: false }
 );

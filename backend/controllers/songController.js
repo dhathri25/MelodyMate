@@ -399,12 +399,16 @@ export const deleteSong = async (req, res, next) => {
   }
 };
 
-// @desc    Get all songs
+// @desc    Get all uploaded GridFS songs
 // @route   GET /api/v1/songs
 // @access  Public
 export const getSongs = async (req, res, next) => {
   try {
-    const songs = await Song.find({}).sort({ createdAt: -1 }).lean();
+    const songs = await Song.find({
+      $or: [{ sourceType: "gridfs" }, { sourceType: { $exists: false } }],
+    })
+      .sort({ createdAt: -1 })
+      .lean();
     return res.status(200).json({ status: "success", songs });
   } catch (error) {
     return next(error);

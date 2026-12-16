@@ -13,10 +13,28 @@ import { useAuth } from "../context/AuthContext";
 import { useFetch } from "../context/FetchContext";
 import { usePlayer } from "../context/PlayerContext";
 
+const formatDuration = (secs) => {
+  if (!Number.isFinite(Number(secs)) || Number(secs) <= 0) return "";
+  const total = Math.floor(Number(secs));
+  const mins = Math.floor(total / 60);
+  const rem = total % 60;
+  return `${mins}:${rem < 10 ? "0" : ""}${rem}`;
+};
+
 const SongCard = ({
   title,
   artistName,
+  album = "",
   songSrc,
+  artworkUrl = "",
+  sourceType = "gridfs",
+  genre = "",
+  language = "",
+  duration = 0,
+  license = "",
+  licenseUrl = "",
+  attribution = "",
+  externalReference = "",
   userId,
   songId,
   file,
@@ -35,12 +53,33 @@ const SongCard = ({
 
   const [showOptions, setShowOptions] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [artFailed, setArtFailed] = useState(false);
 
-  const isOwner = Boolean(currentUserId && String(currentUserId) === String(userId));
+  const isGridFs = (sourceType || "gridfs") === "gridfs";
+  const isOwner = Boolean(
+    isGridFs && currentUserId && String(currentUserId) === String(userId)
+  );
   const isCurrent = currentSong?.songSrc === songSrc;
 
+  const trackPayload = {
+    _id: songId,
+    title,
+    artistName,
+    album,
+    songSrc,
+    artworkUrl,
+    sourceType,
+    genre,
+    language,
+    duration,
+    license,
+    licenseUrl,
+    attribution,
+    externalReference,
+  };
+
   const handlePlay = () => {
-    playSong({ title, artistName, songSrc, _id: songId }, allSongs);
+    playSong(trackPayload, allSongs);
   };
 
   const handleDelete = async () => {
@@ -58,15 +97,18 @@ const SongCard = ({
   };
 
   const handleAddToPlaylist = () => {
-    addPendingPlaylistSong({ title, artistName, songSrc });
+    addPendingPlaylistSong(trackPayload);
     setShowOptions(false);
     navigate("/playlists");
   };
 
   const handlePlayNext = () => {
-    addToQueue({ title, artistName, songSrc, _id: songId });
+    addToQueue(trackPayload);
     setShowOptions(false);
   };
+
+  const displayArt = !artFailed && artworkUrl ? artworkUrl : musicbg;
+  const formattedDuration = formatDuration(duration);
 
   return (
     <div
@@ -79,16 +121,61 @@ const SongCard = ({
         className="flex items-center space-x-4 cursor-pointer flex-1 min-w-0"
       >
         <img
-          src={musicbg}
+          src={displayArt}
+          onError={() => setArtFailed(true)}
           alt={title}
           className="w-14 h-14 rounded object-cover flex-shrink-0"
         />
-        <div className="text-sm lg:text-base min-w-0">
-          <div className="font-semibold truncate">
-            {title} {isCurrent && isPlaying ? "• Playing" : ""}
+        <div className="text-sm lg:text-base min-w-0 space-y-0.5">
+          <div className="font-semibold truncate flex items-center gap-2">
+            <span className="truncate">
+              {title} {isCurrent && isPlaying ? "• Playing" : ""}
+            </span>
+            <span
+              className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0 ${
+                sourceType === "jamendo"
+                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                  : "bg-teal-500/20 text-teal-300 border border-teal-500/30"
+              }`}
+            >
+              {sourceType === "jamendo" ? "Jamendo CC" : "Uploaded"}
+            </span>
           </div>
           <div className="text-gray-400 text-xs lg:text-sm truncate">
             {artistName}
+            {album ? ` · ${album}` : ""}
+            {formattedDuration ? ` · ${formattedDuration}` : ""}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-400">
+            {genre && (
+              <span className="px-1.5 py-0.2 rounded bg-gray-700/80 text-gray-200">
+                {genre}
+              </span>
+            )}
+            {language && (
+              <span className="px-1.5 py-0.2 rounded bg-gray-700/80 text-gray-200">
+                {language}
+              </span>
+            )}
+            {sourceType === "jamendo" && (
+              <span
+                onClick={(e) => e.stopPropagation()}
+                className="text-amber-200/80 truncate"
+              >
+                {licenseUrl || externalReference ? (
+                  <a
+                    href={licenseUrl || externalReference}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:underline"
+                  >
+                    {license || "Creative Commons"} · Attribution
+                  </a>
+                ) : (
+                  attribution || license || "Creative Commons"
+                )}
+              </span>
+            )}
           </div>
         </div>
       </div>

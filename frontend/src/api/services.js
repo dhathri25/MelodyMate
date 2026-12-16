@@ -84,6 +84,21 @@ export const songsApi = {
   },
 };
 
+export const catalogApi = {
+  getAll: async (params = {}) => {
+    const { data } = await apiClient.get("/catalog", { params });
+    return data;
+  },
+  searchJamendo: async (params = {}) => {
+    const { data } = await apiClient.get("/catalog/jamendo/search", { params });
+    return data;
+  },
+  syncJamendo: async (force = false) => {
+    const { data } = await apiClient.post("/catalog/sync/jamendo", { force });
+    return data;
+  },
+};
+
 export const playlistsApi = {
   getAll: async () => {
     const { data } = await apiClient.get("/playlist");

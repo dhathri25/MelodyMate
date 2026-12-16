@@ -102,6 +102,11 @@ export const addSongToPlaylist = async (req, res, next) => {
       title: incomingSong.title,
       artistName: incomingSong.artistName,
       songSrc: incomingSong.songSrc,
+      artworkUrl: incomingSong.artworkUrl || "",
+      sourceType: incomingSong.sourceType || "gridfs",
+      license: incomingSong.license || "",
+      licenseUrl: incomingSong.licenseUrl || "",
+      attribution: incomingSong.attribution || "",
     });
     await playlist.save();
 
