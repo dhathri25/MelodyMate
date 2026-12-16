@@ -23,6 +23,52 @@ export const JAMENDO_SYNC_BUCKETS = [
     limit: 25,
   },
   {
+    key: "telugu",
+    label: "Telugu",
+    lang: "te",
+    order: "popularity_total_desc",
+    limit: 35,
+  },
+  {
+    key: "tamil",
+    label: "Tamil",
+    lang: "ta",
+    order: "popularity_total_desc",
+    limit: 15,
+  },
+  {
+    key: "hindi",
+    label: "Hindi",
+    lang: "hi",
+    order: "popularity_total_desc",
+    limit: 35,
+  },
+  {
+    key: "malayalam",
+    label: "Malayalam",
+    lang: "ml",
+    order: "popularity_total_desc",
+    limit: 10,
+  },
+  {
+    key: "bhajan",
+    label: "Devotional / Bhajan",
+    search: "bhajan",
+    order: "popularity_total_desc",
+    genre: "Devotional",
+    category: "Devotional",
+    limit: 25,
+  },
+  {
+    key: "carnatic",
+    label: "Carnatic Classical",
+    search: "carnatic",
+    order: "popularity_total_desc",
+    genre: "Classical",
+    category: "Classical",
+    limit: 20,
+  },
+  {
     key: "pop",
     label: "Pop",
     tags: "pop",
@@ -74,7 +120,7 @@ export const JAMENDO_SYNC_BUCKETS = [
     order: "popularity_week_desc",
     genre: "Instrumental",
     category: "Instrumental",
-    limit: 15,
+    limit: 25,
   },
   {
     key: "lofi",
@@ -92,16 +138,14 @@ export const JAMENDO_SYNC_BUCKETS = [
     order: "popularity_week_desc",
     genre: "Folk",
     category: "Folk",
-    limit: 15,
+    limit: 25,
   },
   {
     key: "indian",
     label: "Indian Indie",
     tags: "indian",
     order: "popularity_total_desc",
-    genre: "Independent",
-    category: "Independent",
-    limit: 15,
+    limit: 20,
   },
 ];
 
@@ -118,13 +162,59 @@ const LANGUAGE_CODE_MAP = {
   mal: "Malayalam",
 };
 
+const DEVOTIONAL_KEYWORDS = [
+  "bhajan",
+  "kirtan",
+  "sankirtana",
+  "mantra",
+  "devotional",
+  "bhakti",
+  "aarti",
+  "arti",
+  "krishna",
+  "govinda",
+  "radha",
+  "shiva",
+  "rama",
+  "hanuman",
+  "stotra",
+  "chalisa",
+  "gayatri",
+  "devi",
+  "murugan",
+  "venkateswara",
+];
+
+const CARNATIC_KEYWORDS = [
+  "carnatic",
+  "raga",
+  "kriti",
+  "keertana",
+  "kirtana",
+  "thyagaraja",
+  "tyagaraja",
+  "veena",
+  "mridangam",
+  "hindolam",
+  "bhairavi",
+  "virutham",
+];
+
+const MALAYALAM_VERIFICATION_REGEX =
+  /[\u0D00-\u0D7F]|malayalam|kerala|mollywood|kochi|thrissur|thiruvananthapuram|onam/i;
+
 const GENRE_KEYWORD_MAP = [
+  { match: DEVOTIONAL_KEYWORDS, label: "Devotional" },
+  { match: CARNATIC_KEYWORDS, label: "Classical" },
   { match: ["hiphop", "hip-hop", "rap"], label: "Hip-hop" },
-  { match: ["electronic", "edm", "dance", "techno", "house", "trance", "dubstep"], label: "EDM" },
+  {
+    match: ["electronic", "edm", "dance", "techno", "house", "trance", "dubstep"],
+    label: "EDM",
+  },
   { match: ["rock", "metal", "punk", "grunge", "indierock"], label: "Rock" },
   { match: ["pop", "synthpop", "electropop", "indiepop"], label: "Pop" },
   { match: ["classical", "orchestral", "symphony", "piano", "baroque"], label: "Classical" },
-  { match: ["folk", "world", "indian", "acoustic"], label: "Folk" },
+  { match: ["folk", "world", "acoustic"], label: "Folk" },
   { match: ["lofi", "lo-fi", "chillout", "ambient", "downtempo"], label: "Lo-fi" },
   { match: ["instrumental", "soundtrack", "cinematic"], label: "Instrumental" },
 ];
@@ -157,7 +247,48 @@ export const parseLicenseLabel = (licenseUrl = "") => {
   return `CC ${code}${version}`;
 };
 
-const resolveGenreAndCategory = (tags = [], vocalFlag = "", hint = {}) => {
+const combineTrackText = (track, tags = []) =>
+  [
+    track?.name,
+    track?.artist_name,
+    track?.album_name,
+    ...tags,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+const isTrackEligibleForBucket = (track, tags, hint = {}) => {
+  const combined = combineTrackText(track, tags);
+
+  // Jamendo's lang=ml occasionally contains misclassified non-Malayalam uploads (e.g. Malawi)
+  if (hint.lang === "ml") {
+    const rawLang = String(track?.musicinfo?.lang || "").trim().toLowerCase();
+    return rawLang === "ml" && MALAYALAM_VERIFICATION_REGEX.test(combined);
+  }
+
+  if (hint.key === "bhajan") {
+    return DEVOTIONAL_KEYWORDS.some((kw) => combined.includes(kw));
+  }
+
+  if (hint.key === "carnatic") {
+    return CARNATIC_KEYWORDS.some((kw) => combined.includes(kw));
+  }
+
+  return true;
+};
+
+const resolveGenreAndCategory = (track, tags = [], vocalFlag = "", hint = {}) => {
+  const combined = combineTrackText(track, tags);
+
+  if (DEVOTIONAL_KEYWORDS.some((kw) => combined.includes(kw))) {
+    return { genre: "Devotional", category: "Devotional" };
+  }
+
+  if (CARNATIC_KEYWORDS.some((kw) => combined.includes(kw))) {
+    return { genre: "Classical", category: "Classical" };
+  }
+
   if (hint.genre || hint.category) {
     return {
       genre: hint.genre || hint.category,
@@ -181,22 +312,37 @@ const resolveGenreAndCategory = (tags = [], vocalFlag = "", hint = {}) => {
   return { genre: "Independent", category: "Independent" };
 };
 
-const resolveLanguage = (track) => {
+const resolveLanguage = (track, tags = []) => {
   const rawLang = track?.musicinfo?.lang;
   if (typeof rawLang === "string") {
-    const mapped = LANGUAGE_CODE_MAP[rawLang.trim().toLowerCase()];
+    const code = rawLang.trim().toLowerCase();
+    const mapped = LANGUAGE_CODE_MAP[code];
+    if (mapped === "Malayalam") {
+      return MALAYALAM_VERIFICATION_REGEX.test(combineTrackText(track, tags))
+        ? "Malayalam"
+        : "";
+    }
     if (mapped) return mapped;
   }
   return "";
 };
 
-const buildTags = (track, hint = {}) => {
+const buildTags = (track, hint = {}, derivedGenre = "") => {
   const musicTags = track?.musicinfo?.tags || {};
+  const extraTags = [];
+  if (hint.key === "carnatic" || CARNATIC_KEYWORDS.some((kw) => combineTrackText(track).includes(kw))) {
+    extraTags.push("carnatic");
+  }
+  if (derivedGenre === "Devotional") {
+    extraTags.push("devotional");
+  }
+
   const combined = [
     ...(Array.isArray(musicTags.genres) ? musicTags.genres : []),
     ...(Array.isArray(musicTags.instruments) ? musicTags.instruments : []),
     ...(Array.isArray(musicTags.vartags) ? musicTags.vartags : []),
     ...(hint.tags ? String(hint.tags).split("+") : []),
+    ...extraTags,
   ];
 
   return [
@@ -210,7 +356,7 @@ const buildTags = (track, hint = {}) => {
 
 /**
  * Normalize a Jamendo v3.0 track response object into MelodyMate's unified Song shape.
- * Returns null if the track lacks a valid external audio stream URL or license info.
+ * Validates direct audio URL, license presence, and regional/category metadata integrity.
  */
 export const normalizeJamendoTrack = (track, hint = {}, syncedAt = new Date()) => {
   if (!track || !track.id || !track.name) return null;
@@ -222,14 +368,25 @@ export const normalizeJamendoTrack = (track, hint = {}, syncedAt = new Date()) =
 
   const licenseUrl =
     typeof track.license_ccurl === "string" ? track.license_ccurl.trim() : "";
+  if (!licenseUrl) {
+    return null;
+  }
+
+  const initialTags = buildTags(track, hint);
+  if (!isTrackEligibleForBucket(track, initialTags, hint)) {
+    return null;
+  }
+
   const license = parseLicenseLabel(licenseUrl);
   const artist = track.artist_name?.trim() || "Unknown Artist";
-  const tags = buildTags(track, hint);
   const { genre, category } = resolveGenreAndCategory(
-    tags,
+    track,
+    initialTags,
     track.musicinfo?.vocalinstrumental,
     hint
   );
+  const tags = buildTags(track, hint, genre);
+  const language = resolveLanguage(track, tags);
   const parsedDate = track.releasedate ? new Date(track.releasedate) : null;
   const releaseDate =
     parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : undefined;
@@ -242,12 +399,13 @@ export const normalizeJamendoTrack = (track, hint = {}, syncedAt = new Date()) =
       ? `Jamendo independent track (${tags.slice(0, 5).join(", ")})`
       : "Jamendo independent Creative Commons track",
     sourceType: "jamendo",
+    isLive: false,
     externalId: String(track.id),
     externalReference: track.shareurl?.trim() || "",
     streamUrl,
     song: streamUrl,
     artworkUrl: (track.album_image || track.image || "").trim(),
-    language: resolveLanguage(track),
+    language,
     genre,
     category,
     tags,
@@ -273,6 +431,7 @@ export const fetchJamendoTracks = async (
   {
     search = "",
     tags = "",
+    lang = "",
     order = "popularity_week_desc",
     limit = 20,
     offset = 0,
@@ -298,6 +457,9 @@ export const fetchJamendoTracks = async (
   }
   if (tags && tags.trim()) {
     params.set("fuzzytags", tags.trim());
+  }
+  if (lang && lang.trim()) {
+    params.set("lang", lang.trim().toLowerCase());
   }
 
   let response;
@@ -352,8 +514,24 @@ export const upsertJamendoTracks = async (normalizedTracks) => {
   };
 };
 
+const mergeDuplicateNormalizedTrack = (existing, incoming) => {
+  existing.popularityScore = Math.max(
+    existing.popularityScore,
+    incoming.popularityScore
+  );
+  existing.tags = [...new Set([...existing.tags, ...incoming.tags])];
+  if (!existing.language && incoming.language) {
+    existing.language = incoming.language;
+  }
+  if (existing.genre === "Independent" && incoming.genre !== "Independent") {
+    existing.genre = incoming.genre;
+    existing.category = incoming.category;
+  }
+  return existing;
+};
+
 /**
- * Sync curated Jamendo buckets into MongoDB while honoring a cooldown window.
+ * Sync curated Jamendo genre and regional language buckets into MongoDB with cooldown protection.
  */
 export const syncJamendoCatalog = async ({
   force = false,
@@ -389,7 +567,9 @@ export const syncJamendoCatalog = async ({
   for (const bucket of buckets) {
     const rawTracks = await fetchJamendoTracks(
       {
+        search: bucket.search || "",
         tags: bucket.tags || "",
+        lang: bucket.lang || "",
         order: bucket.order,
         limit: bucket.limit,
       },
@@ -400,10 +580,14 @@ export const syncJamendoCatalog = async ({
       const rankScore =
         bucket.order === "popularity_week_desc"
           ? Math.max(100 - index, 1)
-          : 0;
+          : bucket.lang
+            ? Math.max(60 - index, 1)
+            : 0;
       const normalized = normalizeJamendoTrack(
         rawTrack,
         {
+          key: bucket.key,
+          lang: bucket.lang,
           genre: bucket.genre,
           category: bucket.category,
           tags: bucket.tags,
@@ -417,11 +601,7 @@ export const syncJamendoCatalog = async ({
       if (!existing) {
         dedupedByExternalId.set(normalized.externalId, normalized);
       } else {
-        existing.popularityScore = Math.max(
-          existing.popularityScore,
-          normalized.popularityScore
-        );
-        existing.tags = [...new Set([...existing.tags, ...normalized.tags])];
+        mergeDuplicateNormalizedTrack(existing, normalized);
       }
     });
   }
@@ -442,12 +622,13 @@ export const syncJamendoCatalog = async ({
  * Search Jamendo live with short in-memory caching and upsert results into MongoDB.
  */
 export const searchJamendoTracks = async (
-  { q = "", tags = "", order = "popularity_week_desc", limit = 20 } = {},
+  { q = "", tags = "", lang = "", order = "popularity_week_desc", limit = 20 } = {},
   fetchImpl = globalThis.fetch
 ) => {
   const cacheKey = JSON.stringify({
     q: q.trim().toLowerCase(),
     tags: tags.trim().toLowerCase(),
+    lang: lang.trim().toLowerCase(),
     order,
     limit,
   });
@@ -458,7 +639,7 @@ export const searchJamendoTracks = async (
   }
 
   const rawTracks = await fetchJamendoTracks(
-    { search: q, tags, order, limit },
+    { search: q, tags, lang, order, limit },
     fetchImpl
   );
 
@@ -469,6 +650,7 @@ export const searchJamendoTracks = async (
         track,
         {
           tags,
+          lang,
           popularityScore:
             order === "popularity_week_desc" ? Math.max(50 - index, 1) : 0,
         },

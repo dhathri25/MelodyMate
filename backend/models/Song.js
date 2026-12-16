@@ -129,6 +129,26 @@ const songSchema = new mongoose.Schema(
       default: 0,
       index: true,
     },
+    isLive: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    country: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    codec: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    bitrate: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     lastSyncedAt: {
       type: Date,
     },

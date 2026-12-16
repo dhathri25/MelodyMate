@@ -32,12 +32,14 @@ export const getStreamUrl = (filenameOrUrl) => {
 
 export const normalizeTrackData = (song = {}) => ({
   _id: song._id || song.externalId || song.songSrc || song.song,
+  externalId: song.externalId || "",
   title: song.title || "Untitled",
   artistName: song.artistName || song.artist || "Unknown Artist",
   album: song.album || "",
   songSrc: song.songSrc || song.streamUrl || song.song || "",
   artworkUrl: song.artworkUrl || "",
   sourceType: song.sourceType || "gridfs",
+  isLive: Boolean(song.isLive || song.sourceType === "radio"),
   language: song.language || "",
   genre: song.genre || "",
   category: song.category || "",
@@ -46,6 +48,8 @@ export const normalizeTrackData = (song = {}) => ({
   licenseUrl: song.licenseUrl || "",
   attribution: song.attribution || "",
   externalReference: song.externalReference || "",
+  codec: song.codec || "",
+  country: song.country || "",
   uploadedBy: song.uploadedBy || "",
   file: song.file || "",
 });

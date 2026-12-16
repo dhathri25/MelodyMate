@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import SongCard from "../components/SongCard";
 import { catalogApi } from "../api/services";
 import { getErrorMessage, normalizeTrackData } from "../api/client";
@@ -6,17 +7,42 @@ import { useAuth } from "../context/AuthContext";
 import { useSidebar } from "../context/SidebarContext";
 import { useFetch } from "../context/FetchContext";
 
-const SOURCE_TABS = [
-  { key: "all", label: "All Music", sourceType: "all", sort: "latest" },
+const CATEGORY_TABS = [
+  { key: "all", label: "All Music" },
+  { key: "telugu", label: "Telugu", langCode: "te", radioLang: "telugu" },
+  { key: "tamil", label: "Tamil", langCode: "ta", radioLang: "tamil" },
+  { key: "hindi", label: "Hindi", langCode: "hi", radioLang: "hindi" },
+  {
+    key: "malayalam",
+    label: "Malayalam",
+    langCode: "ml",
+    radioLang: "malayalam",
+  },
+  { key: "english", label: "English", langCode: "en", radioLang: "english" },
+  { key: "instrumental", label: "Instrumental", jamendoTag: "instrumental" },
+  {
+    key: "devotional",
+    label: "Devotional",
+    jamendoSearch: "bhajan",
+    radioTag: "devotional",
+  },
+  { key: "folk", label: "Folk", jamendoTag: "folk" },
+  { key: "movies", label: "Movie Songs" },
+];
+
+const SOURCE_VIEWS = [
+  { key: "all", label: "All Sources", sourceType: "all", sort: "popular" },
+  { key: "songs", label: "Songs Only", sourceType: "songs", sort: "popular" },
+  { key: "radio", label: "Live Radio", sourceType: "radio", sort: "popular" },
   {
     key: "popular",
-    label: "Popular Independent (Jamendo)",
+    label: "Popular Independent",
     sourceType: "jamendo",
     sort: "popular",
   },
   {
     key: "recent",
-    label: "Recently Released (Jamendo)",
+    label: "Recently Released",
     sourceType: "jamendo",
     sort: "recent",
   },
@@ -28,38 +54,13 @@ const SOURCE_TABS = [
   },
 ];
 
-const GENRE_FILTERS = [
-  "all",
-  "Pop",
-  "Rock",
-  "Hip-hop",
-  "EDM",
-  "Classical",
-  "Instrumental",
-  "Folk",
-  "Lo-fi",
-  "Independent",
-];
-
-const GENRE_TO_JAMENDO_TAG = {
-  Pop: "pop",
-  Rock: "rock",
-  "Hip-hop": "hiphop",
-  EDM: "electronic",
-  Classical: "classical",
-  Instrumental: "instrumental",
-  Folk: "folk",
-  "Lo-fi": "chillout",
-  Independent: "indian",
-};
-
 const Songs = () => {
   const { isAuthenticated } = useAuth();
   const { setShowMenu } = useSidebar();
   const { fetchSong } = useFetch();
 
-  const [activeTab, setActiveTab] = useState("all");
-  const [selectedGenre, setSelectedGenre] = useState("all");
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [activeSourceView, setActiveSourceView] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -76,17 +77,19 @@ const Songs = () => {
     jamendoConfigured: false,
     gridfsCount: 0,
     jamendoCount: 0,
-    lastJamendoSyncAt: null,
+    radioCount: 0,
   });
 
-  const [liveSearching, setLiveSearching] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [liveSearching, setLiveSearching] = useState("");
+  const [syncingProvider, setSyncingProvider] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [actionError, setActionError] = useState("");
   const [refreshTick, setRefreshTick] = useState(0);
 
-  const currentTabConfig =
-    SOURCE_TABS.find((tab) => tab.key === activeTab) || SOURCE_TABS[0];
+  const currentCategory =
+    CATEGORY_TABS.find((c) => c.key === activeCategory) || CATEGORY_TABS[0];
+  const currentSource =
+    SOURCE_VIEWS.find((s) => s.key === activeSourceView) || SOURCE_VIEWS[0];
 
   useEffect(() => {
     setShowMenu(false);
@@ -99,9 +102,9 @@ const Songs = () => {
         const data = await catalogApi.getAll({
           page,
           limit: 20,
-          sourceType: currentTabConfig.sourceType,
-          sort: currentTabConfig.sort,
-          genre: selectedGenre,
+          filter: currentCategory.key,
+          sourceType: currentSource.sourceType,
+          sort: currentSource.sort,
           q: appliedQuery,
         });
         if (!isMounted) return;
@@ -125,9 +128,9 @@ const Songs = () => {
     fetchSong,
     setShowMenu,
     page,
-    currentTabConfig.sourceType,
-    currentTabConfig.sort,
-    selectedGenre,
+    currentCategory.key,
+    currentSource.sourceType,
+    currentSource.sort,
     appliedQuery,
     refreshTick,
   ]);
@@ -146,22 +149,26 @@ const Songs = () => {
   };
 
   const handleLiveJamendoSearch = async () => {
-    const query = searchInput.trim();
-    const tag = GENRE_TO_JAMENDO_TAG[selectedGenre] || "";
-    if (!query && !tag) {
-      setActionError("Enter a song/artist keyword or pick a genre first.");
+    const query = searchInput.trim() || currentCategory.jamendoSearch || "";
+    const lang = currentCategory.langCode || "";
+    const tags = currentCategory.jamendoTag || "";
+    if (!query && !lang && !tags) {
+      setActionError("Enter a song/artist keyword or pick a language/category first.");
       return;
     }
 
     try {
-      setLiveSearching(true);
+      setLiveSearching("jamendo");
       setActionError("");
       setActionMessage("");
       const data = await catalogApi.searchJamendo({
         q: query,
-        tags: tag,
+        lang,
+        tags,
         order:
-          activeTab === "recent" ? "releasedate_desc" : "popularity_week_desc",
+          activeSourceView === "recent"
+            ? "releasedate_desc"
+            : "popularity_week_desc",
         limit: 20,
       });
       const fetched = data.songs || [];
@@ -169,7 +176,7 @@ const Songs = () => {
       setPagination({ page: 1, total: fetched.length, totalPages: 1 });
       setActionMessage(
         fetched.length > 0
-          ? `Found ${fetched.length} Jamendo Creative Commons track${
+          ? `Found ${fetched.length} Jamendo CC track${
               fetched.length === 1 ? "" : "s"
             }${data.cached ? " (cached)" : " and saved metadata locally"}.`
           : "No Jamendo tracks matched that query."
@@ -177,38 +184,80 @@ const Songs = () => {
     } catch (err) {
       setActionError(getErrorMessage(err, "Jamendo live search failed"));
     } finally {
-      setLiveSearching(false);
+      setLiveSearching("");
     }
   };
 
-  const handleSyncJamendo = async (force = false) => {
+  const handleLiveRadioSearch = async () => {
+    const query = searchInput.trim();
+    const language = currentCategory.radioLang || "";
+    const tag = currentCategory.radioTag || "";
+    if (!query && !language && !tag) {
+      setActionError("Enter a station name or select a language/Devotional category first.");
+      return;
+    }
+
     try {
-      setSyncing(true);
+      setLiveSearching("radio");
       setActionError("");
       setActionMessage("");
-      const data = await catalogApi.syncJamendo(force);
-      setActionMessage(data.message || "Jamendo catalogue synced");
+      const data = await catalogApi.searchRadio({
+        q: query,
+        language,
+        tag,
+        limit: 20,
+      });
+      const fetched = data.songs || [];
+      setSongs(fetched);
+      setPagination({ page: 1, total: fetched.length, totalPages: 1 });
+      setActionMessage(
+        fetched.length > 0
+          ? `Found ${fetched.length} live radio station${
+              fetched.length === 1 ? "" : "s"
+            }${data.cached ? " (cached)" : " via Radio Browser"}.`
+          : "No playable HTTPS radio stations matched that filter."
+      );
+    } catch (err) {
+      setActionError(getErrorMessage(err, "Radio Browser search failed"));
+    } finally {
+      setLiveSearching("");
+    }
+  };
+
+  const handleSyncProvider = async (provider) => {
+    try {
+      setSyncingProvider(provider);
+      setActionError("");
+      setActionMessage("");
+      const data =
+        provider === "radio"
+          ? await catalogApi.syncRadio(meta.radioCount === 0)
+          : await catalogApi.syncJamendo(true);
+      setActionMessage(data.message || "Catalogue synced");
       setPage(1);
       setRefreshTick((t) => t + 1);
     } catch (err) {
-      setActionError(getErrorMessage(err, "Failed to sync Jamendo catalogue"));
+      setActionError(getErrorMessage(err, `Failed to sync ${provider}`));
     } finally {
-      setSyncing(false);
+      setSyncingProvider("");
     }
   };
+
+  const isMovieSongsTab = activeCategory === "movies";
+  const isUploadedTab = activeSourceView === "uploaded";
 
   return (
     <div
       onClick={() => setShowMenu(false)}
-      className="bg-gray-900 p-5 pb-28 space-y-5 min-h-screen text-white"
+      className="bg-gray-900 p-4 sm:p-5 pb-32 space-y-5 min-h-screen text-white"
     >
       <div className="lg:w-[70vw] mx-auto space-y-4">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold">Explore Music</h1>
+            <h1 className="text-2xl font-bold">Explore Music &amp; Radio</h1>
             <p className="text-xs text-gray-400 mt-0.5">
-              Uploaded family songs ({meta.gridfsCount || 0}) · Jamendo
-              Creative Commons ({meta.jamendoCount || 0})
+              Jamendo CC ({meta.jamendoCount || 0}) · Live Radio (
+              {meta.radioCount || 0}) · Uploaded ({meta.gridfsCount || 0})
             </p>
           </div>
 
@@ -220,60 +269,82 @@ const Songs = () => {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search title, artist, album, or tag..."
-              className="px-4 py-2 rounded-lg bg-gray-800 border border-gray-700 text-sm text-white placeholder-gray-400 outline-none focus:border-[#ffd700] sm:w-64"
+              placeholder="Search title, artist, language, station..."
+              className="px-3.5 py-2 rounded-lg bg-gray-800 border border-gray-700 text-sm text-white placeholder-gray-400 outline-none focus:border-[#ffd700] w-full sm:w-64"
             />
             <button
               type="submit"
-              className="px-3.5 py-2 rounded-lg bg-gray-800 border border-gray-700 text-sm hover:border-[#ffd700] transition-colors"
+              className="px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-sm hover:border-[#ffd700] transition-colors"
             >
               Filter
             </button>
             <button
               type="button"
               onClick={handleLiveJamendoSearch}
-              disabled={liveSearching}
-              className="px-3.5 py-2 rounded-lg bg-[#ffd700] text-gray-900 font-semibold text-sm hover:bg-yellow-400 disabled:opacity-50 transition-colors"
+              disabled={Boolean(liveSearching) || isMovieSongsTab}
+              className="px-3 py-2 rounded-lg bg-[#ffd700] text-gray-900 font-semibold text-sm hover:bg-yellow-400 disabled:opacity-50 transition-colors"
             >
-              {liveSearching ? "Searching..." : "Search Jamendo"}
+              {liveSearching === "jamendo" ? "Searching..." : "Search Jamendo"}
+            </button>
+            <button
+              type="button"
+              onClick={handleLiveRadioSearch}
+              disabled={Boolean(liveSearching) || isMovieSongsTab}
+              className="px-3 py-2 rounded-lg bg-rose-600 text-white font-semibold text-sm hover:bg-rose-500 disabled:opacity-50 transition-colors"
+            >
+              {liveSearching === "radio" ? "Searching..." : "Search Radio"}
             </button>
           </form>
         </div>
 
+        {/* Regional + Sync Status Banner */}
         <div className="bg-gray-800/70 border border-gray-700 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-gray-300">
           <p>
-            <strong>Phase 1 (Jamendo):</strong> Streams full-length independent
-            Creative Commons music directly from Jamendo&apos;s CDN (Pop, Rock,
-            Hip-hop, EDM, Classical, Instrumental, Folk, Lo-fi, and limited
-            Indian indie). Commercial Telugu/Hindi/Tamil/Malayalam film songs
-            will be added via authorised YouTube embeds &amp; Radio in later
-            phases.
+            Browse free <strong>Jamendo Creative Commons</strong> tracks
+            (English, Hindi, Telugu, Tamil, Devotional, Carnatic, Instrumental,
+            Folk) alongside <strong>Live Regional Radio</strong> (Telugu, Tamil,
+            Hindi, Malayalam, Devotional &amp; Classical).
           </p>
           {isAuthenticated && (
-            <button
-              type="button"
-              onClick={() => handleSyncJamendo(meta.jamendoCount === 0)}
-              disabled={syncing}
-              className="px-3 py-1.5 rounded bg-teal-600 hover:bg-teal-500 text-white font-medium whitespace-nowrap disabled:opacity-50"
-            >
-              {syncing ? "Syncing..." : "Sync Jamendo Catalogue"}
-            </button>
+            <div className="flex flex-wrap gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSyncProvider("jamendo")}
+                disabled={Boolean(syncingProvider)}
+                className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium whitespace-nowrap disabled:opacity-50"
+              >
+                {syncingProvider === "jamendo"
+                  ? "Syncing Jamendo..."
+                  : "Sync Regional Jamendo"}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSyncProvider("radio")}
+                disabled={Boolean(syncingProvider)}
+                className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-medium whitespace-nowrap disabled:opacity-50"
+              >
+                {syncingProvider === "radio"
+                  ? "Syncing Radio..."
+                  : "Sync Live Radio"}
+              </button>
+            </div>
           )}
         </div>
 
-        {/* Source & Discovery Tabs */}
-        <div className="flex flex-wrap gap-2">
-          {SOURCE_TABS.map((tab) => (
+        {/* 10 Unified Language & Category Filters */}
+        <div className="flex flex-wrap gap-2" aria-label="Music categories">
+          {CATEGORY_TABS.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => {
-                setActiveTab(tab.key);
+                setActiveCategory(tab.key);
                 setPage(1);
                 setActionMessage("");
+                setActionError("");
               }}
               className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                activeTab === tab.key
+                activeCategory === tab.key
                   ? "bg-[#ffd700] text-gray-900"
                   : "bg-gray-800 text-gray-300 hover:bg-gray-700"
               }`}
@@ -283,26 +354,28 @@ const Songs = () => {
           ))}
         </div>
 
-        {/* Genre Filters */}
-        <div className="flex flex-wrap gap-2">
-          {GENRE_FILTERS.map((genre) => (
-            <button
-              key={genre}
-              type="button"
-              onClick={() => {
-                setSelectedGenre(genre);
-                setPage(1);
-              }}
-              className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
-                selectedGenre === genre
-                  ? "bg-amber-500/20 border-[#ffd700] text-[#ffd700]"
-                  : "bg-gray-800/60 border-gray-700 text-gray-300 hover:border-gray-500"
-              }`}
-            >
-              {genre === "all" ? "All Genres" : genre}
-            </button>
-          ))}
-        </div>
+        {/* Provider / Sort Sub-Filters */}
+        {!isMovieSongsTab && (
+          <div className="flex flex-wrap gap-2" aria-label="Source filters">
+            {SOURCE_VIEWS.map((view) => (
+              <button
+                key={view.key}
+                type="button"
+                onClick={() => {
+                  setActiveSourceView(view.key);
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+                  activeSourceView === view.key
+                    ? "bg-teal-500/20 border-teal-400 text-teal-200"
+                    : "bg-gray-800/60 border-gray-700 text-gray-300 hover:border-gray-500"
+                }`}
+              >
+                {view.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {actionMessage && (
           <div className="bg-teal-900/40 border border-teal-700 text-teal-200 px-4 py-2 rounded text-sm">
@@ -316,7 +389,22 @@ const Songs = () => {
         )}
       </div>
 
-      {loading ? (
+      {isMovieSongsTab ? (
+        <div className="lg:w-[70vw] mx-auto bg-gray-800/60 border border-gray-700 rounded-lg p-6 text-center space-y-2">
+          <h2 className="text-lg font-semibold text-[#ffd700]">
+            Movie Songs — Planned Integration (Phase 2D)
+          </h2>
+          <p className="text-sm text-gray-300 max-w-2xl mx-auto">
+            Official Telugu, Tamil, Hindi, and Malayalam movie songs will be
+            added in a dedicated YouTube embedded-player phase to respect
+            copyright and YouTube playback terms. In the meantime, switch to{" "}
+            <strong>Telugu</strong>, <strong>Tamil</strong>,{" "}
+            <strong>Hindi</strong>, or <strong>Malayalam</strong> above and
+            choose <strong>Live Radio</strong> to listen to regional FM film
+            music stations.
+          </p>
+        </div>
+      ) : loading ? (
         <div className="text-center text-gray-400 py-12">
           Loading music catalogue...
         </div>
@@ -324,16 +412,34 @@ const Songs = () => {
         <div className="text-center text-red-400 py-12">{error}</div>
       ) : songs.length === 0 ? (
         <div className="lg:w-[70vw] mx-auto text-center text-gray-400 py-12 bg-gray-800/40 rounded-lg border border-gray-800 px-4 space-y-2">
-          <p>
-            {appliedQuery || selectedGenre !== "all" || activeTab !== "all"
-              ? "No cached tracks match your current filter."
-              : "No songs in the catalogue yet."}
-          </p>
-          <p className="text-xs text-gray-500">
-            {meta.jamendoConfigured
-              ? "Use Search Jamendo above or Sync Jamendo Catalogue (when logged in) to load free tracks."
-              : "Add JAMENDO_CLIENT_ID to backend/.env and log in to sync Jamendo tracks, or upload a song."}
-          </p>
+          {isUploadedTab ? (
+            <>
+              <p>No family songs have been uploaded to this database yet.</p>
+              <p className="text-xs text-gray-400">
+                <Link
+                  to="/upload"
+                  className="text-[#ffd700] hover:underline font-medium"
+                >
+                  Upload an audio file
+                </Link>{" "}
+                (up to 50 MB) to add it to your personal GridFS library.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                {appliedQuery || activeCategory !== "all" || activeSourceView !== "all"
+                  ? "No cached tracks or radio stations match this filter yet."
+                  : "No music in the catalogue yet."}
+              </p>
+              <p className="text-xs text-gray-500">
+                Try clicking <strong>Search Jamendo</strong>,{" "}
+                <strong>Search Radio</strong>, or log in and run{" "}
+                <strong>Sync Regional Jamendo</strong> /{" "}
+                <strong>Sync Live Radio</strong>.
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -347,6 +453,8 @@ const Songs = () => {
                 songSrc={song.streamUrl || song.song}
                 artworkUrl={song.artworkUrl}
                 sourceType={song.sourceType || "gridfs"}
+                isLive={Boolean(song.isLive || song.sourceType === "radio")}
+                externalId={song.externalId}
                 genre={song.genre}
                 language={song.language}
                 duration={song.duration}
@@ -354,6 +462,8 @@ const Songs = () => {
                 licenseUrl={song.licenseUrl}
                 attribution={song.attribution}
                 externalReference={song.externalReference}
+                codec={song.codec}
+                country={song.country}
                 userId={song.uploadedBy}
                 songId={song._id}
                 file={song.file}
@@ -374,7 +484,7 @@ const Songs = () => {
               </button>
               <span>
                 Page {pagination.page} of {pagination.totalPages} (
-                {pagination.total} tracks)
+                {pagination.total} items)
               </span>
               <button
                 type="button"

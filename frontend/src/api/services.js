@@ -97,6 +97,20 @@ export const catalogApi = {
     const { data } = await apiClient.post("/catalog/sync/jamendo", { force });
     return data;
   },
+  searchRadio: async (params = {}) => {
+    const { data } = await apiClient.get("/catalog/radio/search", { params });
+    return data;
+  },
+  syncRadio: async (force = false) => {
+    const { data } = await apiClient.post("/catalog/sync/radio", { force });
+    return data;
+  },
+  pingRadioClick: async (stationUuid) => {
+    if (!stationUuid) return;
+    await apiClient
+      .post(`/catalog/radio/click/${encodeURIComponent(stationUuid)}`)
+      .catch(() => {});
+  },
 };
 
 export const playlistsApi = {
