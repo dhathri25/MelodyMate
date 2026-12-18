@@ -1,7 +1,15 @@
-const RESEND_EMAILS_ENDPOINT = "https://api.resend.com/emails";
+import nodemailer from "nodemailer";
 
-export const isResendConfigured = () =>
-  Boolean(process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim());
+export const GMAIL_SMTP_CONFIG = {
+  host: "smtp.gmail.com",
+  port: 587,
+  secure: false, // STARTTLS
+};
+
+export const isEmailConfigured = () =>
+  Boolean(
+    process.env.EMAIL_USER?.trim() && process.env.EMAIL_APP_PASSWORD?.trim()
+  );
 
 export const resolveFrontendBaseUrl = () => {
   const configured = process.env.FRONTEND_URL?.trim();
@@ -17,24 +25,38 @@ export const resolveFrontendBaseUrl = () => {
   return "https://frontend-sigma-ruby-21.vercel.app";
 };
 
-/**
- * Send a mobile-friendly password reset email through Resend REST API.
- * Never logs API keys, email addresses, or reset tokens.
- */
-export const sendPasswordResetEmail = async (
-  { toEmail, fullName, resetUrl },
-  fetchImpl = globalThis.fetch
-) => {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) {
+export const createMailTransporter = () => {
+  const user = process.env.EMAIL_USER?.trim();
+  const pass = process.env.EMAIL_APP_PASSWORD?.trim();
+
+  if (!user || !pass) {
     const error = new Error("Email service is not configured on the server");
     error.statusCode = 503;
     throw error;
   }
 
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL?.trim() ||
-    "MelodyMate <onboarding@resend.dev>";
+  return nodemailer.createTransport({
+    host: GMAIL_SMTP_CONFIG.host,
+    port: GMAIL_SMTP_CONFIG.port,
+    secure: GMAIL_SMTP_CONFIG.secure,
+    auth: {
+      user,
+      pass,
+    },
+  });
+};
+
+/**
+ * Send a mobile-friendly MelodyMate password reset email through Gmail SMTP (Nodemailer).
+ * Never logs credentials, email addresses, passwords, or reset tokens.
+ */
+export const sendPasswordResetEmail = async (
+  { toEmail, fullName, resetUrl },
+  transporterOverride = null
+) => {
+  const user = process.env.EMAIL_USER?.trim();
+  const fromName = process.env.EMAIL_FROM_NAME?.trim() || "MelodyMate";
+  const transporter = transporterOverride || createMailTransporter();
 
   const safeName = String(fullName || "there").replace(/[<>]/g, "");
 
@@ -63,7 +85,7 @@ export const sendPasswordResetEmail = async (
                   </a>
                 </div>
                 <p style="margin:0 0 12px;font-size:12px;line-height:1.5;color:#94a3b8;">
-                  If you didn't request this password reset, you can safely ignore this email. Your password will remain unchanged.
+                  Security notice: If you didn't request this password reset, you can safely ignore this email. Your account remains secure and your password will not change.
                 </p>
                 <p style="margin:16px 0 0;font-size:11px;line-height:1.5;color:#64748b;word-break:break-all;">
                   If the button doesn't work, copy and paste this link into your browser:<br />
@@ -85,29 +107,16 @@ export const sendPasswordResetEmail = async (
     "Use the link below within 15 minutes (single use only):",
     resetUrl,
     "",
-    "If you didn't request this, you can safely ignore this email.",
+    "Security notice: If you didn't request this, you can safely ignore this email.",
   ].join("\n");
 
-  const response = await fetchImpl(RESEND_EMAILS_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: fromEmail,
-      to: [toEmail],
-      subject: "Reset your MelodyMate password",
-      html,
-      text,
-    }),
+  await transporter.sendMail({
+    from: `"${fromName}" <${user}>`,
+    to: toEmail,
+    subject: "Reset your MelodyMate password",
+    html,
+    text,
   });
-
-  if (!response.ok) {
-    const error = new Error("Failed to send password reset email");
-    error.statusCode = 502;
-    throw error;
-  }
 
   return true;
 };

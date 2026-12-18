@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import {
-  isResendConfigured,
+  isEmailConfigured,
   resolveFrontendBaseUrl,
   sendPasswordResetEmail,
 } from "../services/emailService.js";
@@ -155,7 +155,7 @@ export const forgotPassword = async (req, res, next) => {
         email: new RegExp(`^${escapeRegExp(rawEmail)}$`, "i"),
       }));
 
-    if (user && isResendConfigured()) {
+    if (user && isEmailConfigured()) {
       const rawToken = crypto.randomBytes(32).toString("hex");
       const tokenHash = hashResetToken(rawToken);
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
