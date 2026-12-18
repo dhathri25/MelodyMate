@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
+import User from "../models/User.js";
 
-export const userJwtMiddleware = (req, res, next) => {
+export const userJwtMiddleware = async (req, res, next) => {
   const authHeader = req.header("authorization");
   const bearerToken =
     authHeader && authHeader.startsWith("Bearer ")
@@ -22,7 +23,30 @@ export const userJwtMiddleware = (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.userId = String(decoded.id);
+    const userId = String(decoded.id);
+
+    const user = await User.findById(userId)
+      .select("passwordChangedAt")
+      .lean();
+    if (!user) {
+      return res
+        .status(401)
+        .json({ status: "error", message: "Token is not valid" });
+    }
+
+    if (user.passwordChangedAt && decoded.iat) {
+      const changedAtSeconds = Math.floor(
+        new Date(user.passwordChangedAt).getTime() / 1000
+      );
+      if (decoded.iat < changedAtSeconds) {
+        return res.status(401).json({
+          status: "error",
+          message: "Session expired after password reset. Please log in again.",
+        });
+      }
+    }
+
+    req.userId = userId;
     return next();
   } catch {
     return res

@@ -9,6 +9,8 @@ import Songs from "./pages/Songs";
 import UploadSong from "./pages/UploadSong";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import CreatePlaylist from "./pages/CreatePlaylist";
 import Playlist from "./pages/Playlist";
 
@@ -76,6 +78,14 @@ const router = createBrowserRouter([
   {
     path: "/register",
     element: <Register />,
+  },
+  {
+    path: "/forgot-password",
+    element: <ForgotPassword />,
+  },
+  {
+    path: "/reset-password/:token",
+    element: <ResetPassword />,
   },
 ]);
 

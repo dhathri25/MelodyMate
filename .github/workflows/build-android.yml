@@ -33,8 +33,10 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify pre-installed Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          test -n "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
 
       - name: Install frontend dependencies
         run: npm ci

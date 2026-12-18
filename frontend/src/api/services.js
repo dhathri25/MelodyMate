@@ -13,6 +13,18 @@ export const authApi = {
     const { data } = await apiClient.post("/auth/register", payload);
     return data;
   },
+  forgotPassword: async (email) => {
+    const { data } = await apiClient.post("/auth/forgot-password", { email });
+    return data;
+  },
+  resetPassword: async ({ token, password, confirmPassword }) => {
+    const { data } = await apiClient.post("/auth/reset-password", {
+      token,
+      password,
+      confirmPassword,
+    });
+    return data;
+  },
 };
 
 export const songsApi = {

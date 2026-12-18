@@ -23,6 +23,20 @@ const userSchema = new mongoose.Schema(
       required: [true, "Password is required"],
       trim: true,
     },
+    resetPasswordTokenHash: {
+      type: String,
+      default: undefined,
+      select: false,
+    },
+    resetPasswordExpiresAt: {
+      type: Date,
+      default: undefined,
+      select: false,
+    },
+    passwordChangedAt: {
+      type: Date,
+      default: undefined,
+    },
   },
   {
     timestamps: true,
