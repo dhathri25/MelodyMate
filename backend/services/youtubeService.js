@@ -280,79 +280,100 @@ export const normalizeYouTubeVideo = (
 };
 
 /**
- * Fetch up to `maxItems` video IDs from a curated playlist via `playlistItems.list` (1 unit per 50 items)
+ * Fetch video IDs from a curated playlist via `playlistItems.list` (1 unit per 50 items, paginated)
  * and hydrate eligibility/metadata via `videos.list` (1 unit per 50 items).
  */
 export const fetchCuratedPlaylistVideos = async (
   playlistEntry,
-  { fetchImpl = globalThis.fetch, syncedAt = new Date() } = {}
+  { fetchImpl = globalThis.fetch, syncedAt = new Date(), maxPages = 3 } = {}
 ) => {
-  const maxItems = Math.min(Math.max(playlistEntry.maxItems || 50, 1), 50);
-  const itemsPayload = await callYouTubeApi(
-    "playlistItems",
-    {
-      part: "contentDetails,status",
-      playlistId: playlistEntry.playlistId,
-      maxResults: String(maxItems),
-    },
-    fetchImpl
-  );
+  const targetMaxItems = Math.min(Math.max(playlistEntry.maxItems || 50, 1), 150);
+  const pageLimit = Math.min(Math.max(maxPages, 1), 5);
 
-  const items = Array.isArray(itemsPayload?.items) ? itemsPayload.items : [];
   const videoIds = [];
   const seen = new Set();
+  let pageToken = "";
+  let pagesFetched = 0;
 
-  for (const item of items) {
-    const vid = item?.contentDetails?.videoId?.trim();
-    const privacy = item?.status?.privacyStatus;
-    if (!vid || seen.has(vid)) continue;
-    if (privacy && privacy !== "public") continue;
-    seen.add(vid);
-    videoIds.push(vid);
+  while (videoIds.length < targetMaxItems && pagesFetched < pageLimit) {
+    const remaining = targetMaxItems - videoIds.length;
+    const perPage = Math.min(remaining, 50);
+    const params = {
+      part: "contentDetails,status",
+      playlistId: playlistEntry.playlistId,
+      maxResults: String(perPage),
+    };
+    if (pageToken) {
+      params.pageToken = pageToken;
+    }
+
+    const itemsPayload = await callYouTubeApi(
+      "playlistItems",
+      params,
+      fetchImpl
+    );
+    pagesFetched += 1;
+
+    const items = Array.isArray(itemsPayload?.items) ? itemsPayload.items : [];
+    for (const item of items) {
+      const vid = item?.contentDetails?.videoId?.trim();
+      const privacy = item?.status?.privacyStatus;
+      if (!vid || seen.has(vid)) continue;
+      if (privacy && privacy !== "public") continue;
+      seen.add(vid);
+      videoIds.push(vid);
+    }
+
+    pageToken = itemsPayload?.nextPageToken || "";
+    if (!pageToken || items.length === 0) break;
   }
 
   if (videoIds.length === 0) {
-    return { tracks: [], unavailableIds: [] };
+    return { tracks: [], unavailableIds: [], pagesFetched };
   }
-
-  const videosPayload = await callYouTubeApi(
-    "videos",
-    {
-      part: "snippet,contentDetails,status,statistics",
-      id: videoIds.join(","),
-      maxResults: String(videoIds.length),
-    },
-    fetchImpl
-  );
-
-  const videoItems = Array.isArray(videosPayload?.items)
-    ? videosPayload.items
-    : [];
-  const returnedMap = new Map(videoItems.map((v) => [v.id, v]));
 
   const tracks = [];
   const unavailableIds = [];
 
-  videoIds.forEach((vid, index) => {
-    const rawVideo = returnedMap.get(vid);
-    if (!rawVideo) {
-      unavailableIds.push(vid);
-      return;
-    }
-    const normalized = normalizeYouTubeVideo(
-      rawVideo,
-      playlistEntry,
-      syncedAt,
-      Math.max(30 - index, 0)
+  for (let offset = 0; offset < videoIds.length; offset += 50) {
+    const batch = videoIds.slice(offset, offset + 50);
+    const videosPayload = await callYouTubeApi(
+      "videos",
+      {
+        part: "snippet,contentDetails,status,statistics",
+        id: batch.join(","),
+        maxResults: String(batch.length),
+      },
+      fetchImpl
     );
-    if (normalized) {
-      tracks.push(normalized);
-    } else {
-      unavailableIds.push(vid);
-    }
-  });
 
-  return { tracks, unavailableIds };
+    const videoItems = Array.isArray(videosPayload?.items)
+      ? videosPayload.items
+      : [];
+    const returnedMap = new Map(videoItems.map((v) => [v.id, v]));
+
+    batch.forEach((vid, index) => {
+      const rawVideo = returnedMap.get(vid);
+      if (!rawVideo) {
+        unavailableIds.push(vid);
+        return;
+      }
+      const rankBoost = Math.max(30 - (offset + index), 0);
+      const normalized = normalizeYouTubeVideo(
+        rawVideo,
+        playlistEntry,
+        syncedAt,
+        rankBoost
+      );
+      if (normalized) {
+        tracks.push(normalized);
+      } else {
+        unavailableIds.push(vid);
+      }
+    });
+  }
+
+  return { tracks, unavailableIds, pagesFetched };
 };
 
 export const upsertYouTubeTracks = async (normalizedTracks) => {
@@ -586,4 +607,96 @@ export const getCuratedYouTubeRegistrySummary = (language = "all") => {
     channelHandle: item.channelHandle,
     channelId: item.channelId,
   }));
+};
+
+/**
+ * On-demand live YouTube search (categoryId=10 Music, videoEmbeddable=true).
+ * Results are cached in MongoDB so repeat searches consume 0 YouTube API quota.
+ */
+export const searchYouTubeVideos = async (
+  { q = "", language = "all", limit = 20 } = {},
+  fetchImpl = globalThis.fetch
+) => {
+  const cleanQuery = String(q || "").trim();
+  if (!cleanQuery) {
+    const error = new Error("Provide a song, movie, or artist name to search");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const normalizedLang = String(language || "all").trim();
+  const isSpecificLang =
+    normalizedLang && normalizedLang.toLowerCase() !== "all";
+  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 25);
+
+  const searchQuery = isSpecificLang
+    ? `${cleanQuery} ${normalizedLang} song`
+    : `${cleanQuery} song`;
+
+  const searchPayload = await callYouTubeApi(
+    "search",
+    {
+      part: "id",
+      type: "video",
+      videoCategoryId: "10", // Music
+      videoEmbeddable: "true",
+      maxResults: String(safeLimit),
+      q: searchQuery,
+      regionCode: getPreferredRegionCode(),
+    },
+    fetchImpl
+  );
+
+  const searchItems = Array.isArray(searchPayload?.items)
+    ? searchPayload.items
+    : [];
+  const videoIds = [
+    ...new Set(
+      searchItems
+        .map((item) => item?.id?.videoId?.trim())
+        .filter((id) => id && /^[a-zA-Z0-9_-]{11}$/.test(id))
+    ),
+  ];
+
+  if (videoIds.length === 0) {
+    return { tracks: [], cached: false };
+  }
+
+  const videosPayload = await callYouTubeApi(
+    "videos",
+    {
+      part: "snippet,contentDetails,status,statistics",
+      id: videoIds.join(","),
+      maxResults: String(videoIds.length),
+    },
+    fetchImpl
+  );
+
+  const videoItems = Array.isArray(videosPayload?.items)
+    ? videosPayload.items
+    : [];
+  const returnedMap = new Map(videoItems.map((v) => [v.id, v]));
+  const syncedAt = new Date();
+  const fallbackLanguage = isSpecificLang ? normalizedLang : "Hindi";
+
+  const tracks = [];
+  videoIds.forEach((vid, index) => {
+    const rawVideo = returnedMap.get(vid);
+    if (!rawVideo) return;
+    const normalized = normalizeYouTubeVideo(
+      rawVideo,
+      { language: fallbackLanguage, playlistId: "" },
+      syncedAt,
+      Math.max(25 - index, 0)
+    );
+    if (normalized) {
+      tracks.push(normalized);
+    }
+  });
+
+  if (tracks.length > 0) {
+    await upsertYouTubeTracks(tracks);
+  }
+
+  return { tracks, cached: false };
 };

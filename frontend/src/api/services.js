@@ -118,6 +118,10 @@ export const catalogApi = {
     });
     return data;
   },
+  searchYouTube: async (params = {}) => {
+    const { data } = await apiClient.get("/catalog/youtube/search", { params });
+    return data;
+  },
   getYouTubePlaylists: async (language = "all") => {
     const { data } = await apiClient.get("/catalog/youtube/playlists", {
       params: { language },

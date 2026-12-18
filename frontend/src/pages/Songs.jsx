@@ -198,6 +198,50 @@ const Songs = () => {
     setActionError("");
   };
 
+  const handleLiveYouTubeSearch = async () => {
+    const query = searchInput.trim();
+    if (!query) {
+      setActionError(
+        "Enter any song, movie, singer, or composer name to search YouTube."
+      );
+      return;
+    }
+
+    const lang =
+      isMovieSongsTab && movieLanguage !== "all"
+        ? movieLanguage
+        : ["telugu", "tamil", "hindi", "malayalam", "kannada"].includes(
+              currentCategory.key
+            )
+          ? currentCategory.label
+          : "all";
+
+    try {
+      setLiveSearching("youtube");
+      setActionError("");
+      setActionMessage("");
+      const data = await catalogApi.searchYouTube({
+        q: query,
+        language: lang,
+        limit: 20,
+      });
+      const fetched = data.songs || [];
+      setSongs(fetched);
+      setPagination({ page: 1, total: fetched.length, totalPages: 1 });
+      setActionMessage(
+        fetched.length > 0
+          ? `Found ${fetched.length} official YouTube song${
+              fetched.length === 1 ? "" : "s"
+            } and saved them to your catalogue.`
+          : "No embeddable YouTube music videos matched that search."
+      );
+    } catch (err) {
+      setActionError(getErrorMessage(err, "YouTube search failed"));
+    } finally {
+      setLiveSearching("");
+    }
+  };
+
   const handleLiveJamendoSearch = async () => {
     const query = searchInput.trim() || currentCategory.jamendoSearch || "";
     const lang = currentCategory.langCode || "";
@@ -336,6 +380,14 @@ const Songs = () => {
               className="px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-sm hover:border-[#ffd700] transition-colors"
             >
               Filter
+            </button>
+            <button
+              type="button"
+              onClick={handleLiveYouTubeSearch}
+              disabled={Boolean(liveSearching) || !meta.youtubeConfigured}
+              className="px-3 py-2 rounded-lg bg-red-600 text-white font-semibold text-sm hover:bg-red-500 disabled:opacity-50 transition-colors"
+            >
+              {liveSearching === "youtube" ? "Searching..." : "Search YouTube"}
             </button>
             <button
               type="button"

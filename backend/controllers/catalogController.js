@@ -12,6 +12,7 @@ import {
 import {
   getCuratedYouTubeRegistrySummary,
   isYouTubeConfigured,
+  searchYouTubeVideos,
   syncYouTubeCatalog,
   verifyYouTubeVideoStatus,
 } from "../services/youtubeService.js";
@@ -418,6 +419,38 @@ export const getYouTubePlaylists = async (req, res) => {
     languages: YOUTUBE_MOVIE_LANGUAGES,
     playlists,
   });
+};
+
+// @desc    Live search YouTube official music videos and cache in MongoDB
+// @route   GET /api/v1/catalog/youtube/search
+// @access  Public
+export const searchYouTube = async (req, res, next) => {
+  try {
+    const q = req.query.q?.trim() || "";
+    const language = req.query.language?.trim() || "all";
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 25);
+
+    if (!q) {
+      return res.status(400).json({
+        status: "error",
+        message: "Provide a song, movie, or artist name to search YouTube",
+      });
+    }
+
+    const { tracks, cached } = await searchYouTubeVideos({
+      q,
+      language,
+      limit,
+    });
+
+    return res.status(200).json({
+      status: "success",
+      songs: tracks,
+      cached,
+    });
+  } catch (error) {
+    return next(error);
+  }
 };
 
 // @desc    Verify whether a cached YouTube video is still embeddable/available
