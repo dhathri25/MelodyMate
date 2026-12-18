@@ -16,6 +16,12 @@ dotenv.config();
 
 const app = express();
 
+const CAPACITOR_ORIGINS = [
+  "https://localhost",
+  "http://localhost",
+  "capacitor://localhost",
+];
+
 const allowedOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(",")
       .map((origin) => origin.trim().replace(/\/+$/, ""))
@@ -29,7 +35,10 @@ const corsOptions = {
       return callback(null, true);
     }
     const normalizedOrigin = origin.replace(/\/+$/, "");
-    if (allowedOrigins.includes(normalizedOrigin)) {
+    if (
+      allowedOrigins.includes(normalizedOrigin) ||
+      CAPACITOR_ORIGINS.includes(normalizedOrigin)
+    ) {
       return callback(null, true);
     }
     const error = new Error("Not allowed by CORS");
