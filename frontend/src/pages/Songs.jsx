@@ -59,18 +59,6 @@ const SOURCE_VIEWS = [
   },
   { key: "radio", label: "Live Radio", sourceType: "radio", sort: "popular" },
   {
-    key: "popular",
-    label: "Popular Independent",
-    sourceType: "jamendo",
-    sort: "popular",
-  },
-  {
-    key: "recent",
-    label: "Recently Released",
-    sourceType: "jamendo",
-    sort: "recent",
-  },
-  {
     key: "uploaded",
     label: "Uploaded Songs",
     sourceType: "gridfs",
@@ -358,9 +346,8 @@ const Songs = () => {
           <div>
             <h1 className="text-2xl font-bold">Explore Music &amp; Radio</h1>
             <p className="text-xs text-gray-400 mt-0.5">
-              Movie Songs ({meta.youtubeCount || 0}) · Jamendo CC (
-              {meta.jamendoCount || 0}) · Live Radio ({meta.radioCount || 0}) ·
-              Uploaded ({meta.gridfsCount || 0})
+              Movie Songs ({meta.youtubeCount || 0}) · Live Radio (
+              {meta.radioCount || 0}) · Uploaded ({meta.gridfsCount || 0})
             </p>
           </div>
 
@@ -391,14 +378,6 @@ const Songs = () => {
             </button>
             <button
               type="button"
-              onClick={handleLiveJamendoSearch}
-              disabled={Boolean(liveSearching) || isMovieSongsTab}
-              className="px-3 py-2 rounded-lg bg-[#ffd700] text-gray-900 font-semibold text-sm hover:bg-yellow-400 disabled:opacity-50 transition-colors"
-            >
-              {liveSearching === "jamendo" ? "Searching..." : "Search Jamendo"}
-            </button>
-            <button
-              type="button"
               onClick={handleLiveRadioSearch}
               disabled={Boolean(liveSearching) || isMovieSongsTab}
               className="px-3 py-2 rounded-lg bg-rose-600 text-white font-semibold text-sm hover:bg-rose-500 disabled:opacity-50 transition-colors"
@@ -413,8 +392,7 @@ const Songs = () => {
           <p>
             Stream official{" "}
             <strong>Indian Movie Songs</strong> (Telugu, Tamil, Hindi, Malayalam,
-            Kannada via YouTube official labels),{" "}
-            <strong>Jamendo Creative Commons</strong> tracks, and{" "}
+            Kannada via YouTube official labels) and{" "}
             <strong>Live Regional Radio</strong>.
           </p>
           {isAuthenticated && (
@@ -428,16 +406,6 @@ const Songs = () => {
                 {syncingProvider === "youtube"
                   ? "Syncing Movie Songs..."
                   : "Sync Movie Songs"}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSyncProvider("jamendo")}
-                disabled={Boolean(syncingProvider)}
-                className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium whitespace-nowrap disabled:opacity-50"
-              >
-                {syncingProvider === "jamendo"
-                  ? "Syncing Jamendo..."
-                  : "Sync Regional Jamendo"}
               </button>
               <button
                 type="button"
@@ -638,7 +606,7 @@ const Songs = () => {
                   : "No music in the catalogue yet."}
               </p>
               <p className="text-xs text-gray-500">
-                Try clicking <strong>Search Jamendo</strong>,{" "}
+                Try clicking <strong>Search YouTube</strong>,{" "}
                 <strong>Search Radio</strong>, or log in and run a catalogue sync
                 above.
               </p>
