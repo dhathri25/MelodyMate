@@ -22,6 +22,10 @@ const formatDuration = (secs) => {
 };
 
 const SOURCE_BADGE_MAP = {
+  youtube: {
+    label: "YouTube",
+    classes: "bg-red-600/20 text-red-300 border border-red-500/40",
+  },
   jamendo: {
     label: "Jamendo CC",
     classes: "bg-amber-500/20 text-amber-300 border border-amber-500/30",
@@ -45,6 +49,10 @@ const SongCard = ({
   sourceType = "gridfs",
   isLive = false,
   externalId = "",
+  youtubeVideoId = "",
+  channelTitle = "",
+  movieTitle = "",
+  era = "",
   genre = "",
   language = "",
   duration = 0,
@@ -87,6 +95,10 @@ const SongCard = ({
   const trackPayload = {
     _id: songId,
     externalId,
+    youtubeVideoId,
+    channelTitle,
+    movieTitle,
+    era,
     title,
     artistName,
     album,
@@ -182,6 +194,30 @@ const SongCard = ({
             {genre && genre !== "Live Radio" && (
               <span className="px-1.5 py-0.2 rounded bg-gray-700/80 text-gray-200">
                 {genre}
+              </span>
+            )}
+            {normalizedSource === "youtube" && (
+              <span
+                onClick={(e) => e.stopPropagation()}
+                className="text-red-300/90 truncate"
+              >
+                {externalReference || songSrc ? (
+                  <a
+                    href={externalReference || songSrc}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:underline"
+                  >
+                    {attribution || channelTitle || "YouTube Official Label"}
+                  </a>
+                ) : (
+                  attribution || channelTitle || "YouTube Official Label"
+                )}
+              </span>
+            )}
+            {normalizedSource === "youtube" && era && (
+              <span className="px-1.5 py-0.2 rounded bg-gray-700/80 text-gray-300">
+                {era}
               </span>
             )}
             {normalizedSource === "jamendo" && (

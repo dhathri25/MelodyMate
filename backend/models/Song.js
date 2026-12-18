@@ -59,6 +59,41 @@ const songSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    youtubeVideoId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    channelTitle: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    channelId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    playlistId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    embeddable: {
+      type: Boolean,
+      default: true,
+    },
+    movieTitle: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    era: {
+      type: String,
+      trim: true,
+      default: "",
+      index: true,
+    },
     externalReference: {
       type: String,
       trim: true,
@@ -167,5 +202,6 @@ songSchema.index(
   }
 );
 songSchema.index({ sourceType: 1, genre: 1, popularityScore: -1 });
+songSchema.index({ sourceType: 1, language: 1, popularityScore: -1 });
 
 export default mongoose.model("Song", songSchema);

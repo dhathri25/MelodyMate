@@ -9,6 +9,13 @@ import {
   searchRadioStations,
   syncRadioCatalog,
 } from "../services/radioBrowserService.js";
+import {
+  getCuratedYouTubeRegistrySummary,
+  isYouTubeConfigured,
+  syncYouTubeCatalog,
+  verifyYouTubeVideoStatus,
+} from "../services/youtubeService.js";
+import { YOUTUBE_MOVIE_LANGUAGES } from "../config/curatedYouTubeRegistry.js";
 
 const escapeRegex = (value = "") =>
   String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -27,6 +34,7 @@ const CATEGORY_FILTER_BUILDERS = {
   tamil: () => ({ language: /^tamil$/i }),
   hindi: () => ({ language: /^hindi$/i }),
   malayalam: () => ({ language: /^malayalam$/i }),
+  kannada: () => ({ language: /^kannada$/i }),
   english: () => ({ language: /^english$/i }),
   instrumental: () => ({
     $or: [
@@ -44,6 +52,13 @@ const CATEGORY_FILTER_BUILDERS = {
   }),
   folk: () => ({
     $or: [{ genre: /^folk$/i }, { category: /^folk$/i }, { tags: "folk" }],
+  }),
+  movies: () => ({
+    $or: [
+      { sourceType: "youtube" },
+      { category: /^movie\s*songs$/i },
+      { genre: /^movie\s*songs$/i },
+    ],
   }),
 };
 
@@ -66,9 +81,14 @@ const buildCatalogFilter = ({
   language,
   genre,
   category,
+  era,
   q,
 }) => {
-  const conditions = [];
+  const conditions = [
+    {
+      $or: [{ sourceType: { $ne: "youtube" } }, { embeddable: { $ne: false } }],
+    },
+  ];
 
   const sourceCondition = buildSourceCondition(sourceType);
   if (sourceCondition) conditions.push(sourceCondition);
@@ -102,6 +122,12 @@ const buildCatalogFilter = ({
     });
   }
 
+  if (era && era !== "all") {
+    conditions.push({
+      era: new RegExp(`^${escapeRegex(era.trim())}$`, "i"),
+    });
+  }
+
   if (q && q.trim()) {
     const searchRegex = new RegExp(escapeRegex(q.trim()), "i");
     conditions.push({
@@ -109,6 +135,8 @@ const buildCatalogFilter = ({
         { title: searchRegex },
         { artist: searchRegex },
         { album: searchRegex },
+        { movieTitle: searchRegex },
+        { channelTitle: searchRegex },
         { language: searchRegex },
         { genre: searchRegex },
         { tags: searchRegex },
@@ -116,7 +144,6 @@ const buildCatalogFilter = ({
     });
   }
 
-  if (conditions.length === 0) return {};
   if (conditions.length === 1) return conditions[0];
   return { $and: conditions };
 };
@@ -136,8 +163,11 @@ const fetchCatalogMeta = async () => {
     gridfsCount,
     jamendoCount,
     radioCount,
+    youtubeCount,
     latestJamendo,
     latestRadio,
+    latestYouTube,
+    youtubeLangAgg,
     distinctGenres,
     distinctLanguages,
   ] = await Promise.all([
@@ -146,6 +176,10 @@ const fetchCatalogMeta = async () => {
     }),
     Song.countDocuments({ sourceType: "jamendo" }),
     Song.countDocuments({ sourceType: "radio" }),
+    Song.countDocuments({
+      sourceType: "youtube",
+      embeddable: { $ne: false },
+    }),
     Song.findOne({ sourceType: "jamendo" })
       .sort({ lastSyncedAt: -1 })
       .select("lastSyncedAt")
@@ -154,9 +188,29 @@ const fetchCatalogMeta = async () => {
       .sort({ lastSyncedAt: -1 })
       .select("lastSyncedAt")
       .lean(),
+    Song.findOne({ sourceType: "youtube" })
+      .sort({ lastSyncedAt: -1 })
+      .select("lastSyncedAt")
+      .lean(),
+    Song.aggregate([
+      { $match: { sourceType: "youtube", embeddable: { $ne: false } } },
+      { $group: { _id: "$language", count: { $sum: 1 } } },
+    ]),
     Song.distinct("genre"),
     Song.distinct("language"),
   ]);
+
+  const youtubeByLanguage = {};
+  YOUTUBE_MOVIE_LANGUAGES.forEach((lang) => {
+    youtubeByLanguage[lang] = 0;
+  });
+  youtubeLangAgg.forEach((entry) => {
+    if (entry?._id) {
+      youtubeByLanguage[entry._id] = entry.count;
+    }
+  });
+
+  const youtubeConfigured = isYouTubeConfigured();
 
   return {
     facets: {
@@ -165,12 +219,16 @@ const fetchCatalogMeta = async () => {
     },
     meta: {
       jamendoConfigured: isJamendoConfigured(),
+      youtubeConfigured,
       gridfsCount,
       jamendoCount,
       radioCount,
+      youtubeCount,
+      youtubeByLanguage,
       lastJamendoSyncAt: latestJamendo?.lastSyncedAt || null,
       lastRadioSyncAt: latestRadio?.lastSyncedAt || null,
-      movieSongsStatus: "planned",
+      lastYouTubeSyncAt: latestYouTube?.lastSyncedAt || null,
+      movieSongsStatus: youtubeConfigured ? "active" : "unconfigured",
     },
   };
 };
@@ -183,20 +241,8 @@ export const getCatalog = async (req, res, next) => {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 24, 1), 60);
     const skip = (page - 1) * limit;
-    const requestedFilter = String(req.query.filter || "").trim().toLowerCase();
 
     const metaResult = await fetchCatalogMeta();
-
-    // Movie Songs is reserved for Phase 2D YouTube integration; never serve fake tracks
-    if (requestedFilter === "movies") {
-      return res.status(200).json({
-        status: "success",
-        songs: [],
-        pagination: { page: 1, limit, total: 0, totalPages: 1 },
-        ...metaResult,
-      });
-    }
-
     const filter = buildCatalogFilter(req.query);
     const sort = resolveCatalogSort(req.query.sort);
 
@@ -337,4 +383,51 @@ export const syncRadio = async (req, res, next) => {
 export const recordRadioClick = async (req, res) => {
   const ok = await pingRadioStationClick(req.params.stationUuid);
   return res.status(200).json({ status: "success", recorded: ok });
+};
+
+// @desc    Sync curated official YouTube Indian movie-song playlists into MongoDB
+// @route   POST /api/v1/catalog/sync/youtube
+// @access  Private
+export const syncYouTube = async (req, res, next) => {
+  try {
+    const language = req.body?.language?.trim() || "all";
+    const force = Boolean(req.body?.force);
+    const result = await syncYouTubeCatalog({ language, force });
+
+    return res.status(200).json({
+      status: "success",
+      message: result.skippedCooldown
+        ? `Indian Movie Songs (${result.language}) were already synced recently`
+        : `Synced ${result.syncedCount} official Indian movie songs`,
+      ...result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// @desc    List verified curated YouTube official label playlists
+// @route   GET /api/v1/catalog/youtube/playlists
+// @access  Public
+export const getYouTubePlaylists = async (req, res) => {
+  const language = req.query.language?.trim() || "all";
+  const playlists = getCuratedYouTubeRegistrySummary(language);
+  return res.status(200).json({
+    status: "success",
+    youtubeConfigured: isYouTubeConfigured(),
+    languages: YOUTUBE_MOVIE_LANGUAGES,
+    playlists,
+  });
+};
+
+// @desc    Verify whether a cached YouTube video is still embeddable/available
+// @route   GET /api/v1/catalog/youtube/verify/:videoId
+// @access  Public
+export const verifyYouTubeVideo = async (req, res, next) => {
+  try {
+    const result = await verifyYouTubeVideoStatus(req.params.videoId);
+    return res.status(200).json({ status: "success", ...result });
+  } catch (error) {
+    return next(error);
+  }
 };

@@ -12,6 +12,8 @@ const PlaylistSong = ({
   songSrc,
   artworkUrl = "",
   sourceType = "gridfs",
+  youtubeVideoId = "",
+  duration = 0,
   license = "",
   licenseUrl = "",
   attribution = "",
@@ -33,6 +35,8 @@ const PlaylistSong = ({
         songSrc,
         artworkUrl,
         sourceType,
+        youtubeVideoId,
+        duration,
         license,
         licenseUrl,
         attribution,
@@ -80,6 +84,11 @@ const PlaylistSong = ({
             {sourceType === "jamendo" && (
               <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex-shrink-0">
                 Jamendo CC
+              </span>
+            )}
+            {sourceType === "youtube" && (
+              <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-red-600/20 text-red-300 border border-red-500/40 flex-shrink-0">
+                YouTube
               </span>
             )}
           </div>

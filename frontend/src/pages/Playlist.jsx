@@ -108,6 +108,8 @@ const Playlist = () => {
               songSrc={song.songSrc}
               artworkUrl={song.artworkUrl}
               sourceType={song.sourceType}
+              youtubeVideoId={song.youtubeVideoId}
+              duration={song.duration}
               license={song.license}
               licenseUrl={song.licenseUrl}
               attribution={song.attribution}

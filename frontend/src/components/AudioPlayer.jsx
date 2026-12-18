@@ -13,58 +13,32 @@ const formatTime = (secs) => {
 
 const AudioPlayer = () => {
   const {
-    audio,
     currentSong,
     isPlaying,
     isBuffering,
     playbackError,
+    currentTime,
+    duration,
     togglePlayPause,
+    seekTo,
     playNext,
     playPrevious,
   } = usePlayer();
 
-  const [duration, setDuration] = useState(0);
-  const [currentTime, setCurrentTime] = useState(0);
   const [artFailed, setArtFailed] = useState(false);
 
   const isLiveRadio = Boolean(
     currentSong?.isLive || currentSong?.sourceType === "radio"
   );
+  const isYouTube = currentSong?.sourceType === "youtube";
 
   useEffect(() => {
     setArtFailed(false);
-    setCurrentTime(0);
-    setDuration(!isLiveRadio && currentSong?.duration ? currentSong.duration : 0);
-  }, [currentSong, isLiveRadio]);
-
-  useEffect(() => {
-    const handleLoadedMetadata = () => {
-      if (isLiveRadio) {
-        setDuration(0);
-        return;
-      }
-      setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
-    };
-    const handleTimeUpdate = () => {
-      if (!isLiveRadio) {
-        setCurrentTime(audio.currentTime || 0);
-      }
-    };
-
-    audio.addEventListener("loadedmetadata", handleLoadedMetadata);
-    audio.addEventListener("timeupdate", handleTimeUpdate);
-
-    return () => {
-      audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
-      audio.removeEventListener("timeupdate", handleTimeUpdate);
-    };
-  }, [audio, isLiveRadio]);
+  }, [currentSong]);
 
   const handleSeek = (e) => {
     if (!currentSong || isLiveRadio) return;
-    const nextTime = Number(e.target.value);
-    audio.currentTime = nextTime;
-    setCurrentTime(nextTime);
+    seekTo(Number(e.target.value));
   };
 
   const artworkSrc =
@@ -101,13 +75,18 @@ const AudioPlayer = () => {
                   LIVE
                 </span>
               )}
+              {isYouTube && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold uppercase tracking-wider flex-shrink-0">
+                  YouTube
+                </span>
+              )}
             </div>
             <p className="text-xs lg:text-sm text-gray-400 truncate">
               {currentSong
                 ? isLiveRadio
                   ? radioSubtitle || "Live Radio Stream"
                   : currentSong.artistName
-                : "Select a track or radio station"}
+                : "Select a track, movie song, or radio station"}
             </p>
             {currentSong?.sourceType === "jamendo" && (
               <p className="text-[11px] text-amber-300/90 truncate">
@@ -123,6 +102,20 @@ const AudioPlayer = () => {
                 ) : (
                   currentSong.attribution || "Creative Commons via Jamendo"
                 )}
+              </p>
+            )}
+            {isYouTube && (
+              <p className="text-[11px] text-red-300/90 truncate">
+                <a
+                  href={currentSong.externalReference || currentSong.songSrc}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:underline"
+                >
+                  {currentSong.attribution ||
+                    currentSong.channelTitle ||
+                    "YouTube Official Label"}
+                </a>
               </p>
             )}
             {playbackError && (
@@ -220,7 +213,7 @@ const AudioPlayer = () => {
               type="range"
               min={0}
               max={duration || 0}
-              step="0.1"
+              step="0.5"
               value={Math.min(currentTime, duration || 0)}
               onChange={handleSeek}
               disabled={!currentSong || !duration}

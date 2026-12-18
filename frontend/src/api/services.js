@@ -111,6 +111,25 @@ export const catalogApi = {
       .post(`/catalog/radio/click/${encodeURIComponent(stationUuid)}`)
       .catch(() => {});
   },
+  syncYouTube: async ({ language = "all", force = false } = {}) => {
+    const { data } = await apiClient.post("/catalog/sync/youtube", {
+      language,
+      force,
+    });
+    return data;
+  },
+  getYouTubePlaylists: async (language = "all") => {
+    const { data } = await apiClient.get("/catalog/youtube/playlists", {
+      params: { language },
+    });
+    return data;
+  },
+  verifyYouTubeVideo: async (videoId) => {
+    const { data } = await apiClient.get(
+      `/catalog/youtube/verify/${encodeURIComponent(videoId)}`
+    );
+    return data;
+  },
 };
 
 export const playlistsApi = {

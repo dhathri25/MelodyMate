@@ -2,6 +2,7 @@ import { createBrowserRouter, RouterProvider, Outlet } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
 import AudioPlayer from "./components/AudioPlayer";
+import YouTubePlayer from "./components/YouTubePlayer";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import Songs from "./pages/Songs";
@@ -23,6 +24,7 @@ const Layout = () => {
       <main>
         <Outlet />
       </main>
+      <YouTubePlayer />
       <AudioPlayer />
     </div>
   );

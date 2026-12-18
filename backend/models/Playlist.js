@@ -27,6 +27,16 @@ const playlistSongSchema = new mongoose.Schema(
       trim: true,
       default: "gridfs",
     },
+    youtubeVideoId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    duration: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     license: {
       type: String,
       trim: true,

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { extractYouTubeVideoId } from "../utils/youtube";
 
 const resolveApiBaseUrl = () => {
   const configuredUrl = import.meta.env.VITE_API_URL?.trim();
@@ -22,37 +23,55 @@ const resolveApiBaseUrl = () => {
 
 export const API_BASE_URL = resolveApiBaseUrl();
 
-export const getStreamUrl = (filenameOrUrl) => {
-  if (!filenameOrUrl) return "";
+export const getStreamUrl = (filenameOrUrl, sourceType = "") => {
+  if (!filenameOrUrl || sourceType === "youtube") return "";
   if (/^https?:\/\//i.test(filenameOrUrl)) {
     return filenameOrUrl;
   }
   return `${API_BASE_URL}/api/v1/stream/${encodeURIComponent(filenameOrUrl)}`;
 };
 
-export const normalizeTrackData = (song = {}) => ({
-  _id: song._id || song.externalId || song.songSrc || song.song,
-  externalId: song.externalId || "",
-  title: song.title || "Untitled",
-  artistName: song.artistName || song.artist || "Unknown Artist",
-  album: song.album || "",
-  songSrc: song.songSrc || song.streamUrl || song.song || "",
-  artworkUrl: song.artworkUrl || "",
-  sourceType: song.sourceType || "gridfs",
-  isLive: Boolean(song.isLive || song.sourceType === "radio"),
-  language: song.language || "",
-  genre: song.genre || "",
-  category: song.category || "",
-  duration: Number.isFinite(Number(song.duration)) ? Number(song.duration) : 0,
-  license: song.license || "",
-  licenseUrl: song.licenseUrl || "",
-  attribution: song.attribution || "",
-  externalReference: song.externalReference || "",
-  codec: song.codec || "",
-  country: song.country || "",
-  uploadedBy: song.uploadedBy || "",
-  file: song.file || "",
-});
+export const normalizeTrackData = (song = {}) => {
+  const sourceType = song.sourceType || "gridfs";
+  const songSrc = song.songSrc || song.streamUrl || song.song || "";
+  const youtubeVideoId =
+    sourceType === "youtube"
+      ? song.youtubeVideoId ||
+        extractYouTubeVideoId(songSrc) ||
+        extractYouTubeVideoId(song.externalId)
+      : "";
+
+  return {
+    _id: song._id || song.externalId || songSrc,
+    externalId: song.externalId || youtubeVideoId || "",
+    youtubeVideoId,
+    channelTitle: song.channelTitle || "",
+    movieTitle: song.movieTitle || "",
+    era: song.era || "",
+    embeddable: song.embeddable !== false,
+    title: song.title || "Untitled",
+    artistName: song.artistName || song.artist || "Unknown Artist",
+    album: song.album || "",
+    songSrc:
+      songSrc ||
+      (youtubeVideoId ? `https://www.youtube.com/watch?v=${youtubeVideoId}` : ""),
+    artworkUrl: song.artworkUrl || "",
+    sourceType,
+    isLive: Boolean(song.isLive || sourceType === "radio"),
+    language: song.language || "",
+    genre: song.genre || "",
+    category: song.category || "",
+    duration: Number.isFinite(Number(song.duration)) ? Number(song.duration) : 0,
+    license: song.license || "",
+    licenseUrl: song.licenseUrl || "",
+    attribution: song.attribution || "",
+    externalReference: song.externalReference || "",
+    codec: song.codec || "",
+    country: song.country || "",
+    uploadedBy: song.uploadedBy || "",
+    file: song.file || "",
+  };
+};
 
 export const getErrorMessage = (error, fallback = "Something went wrong") =>
   error?.response?.data?.message ||

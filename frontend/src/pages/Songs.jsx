@@ -9,6 +9,7 @@ import { useFetch } from "../context/FetchContext";
 
 const CATEGORY_TABS = [
   { key: "all", label: "All Music" },
+  { key: "movies", label: "Movie Songs" },
   { key: "telugu", label: "Telugu", langCode: "te", radioLang: "telugu" },
   { key: "tamil", label: "Tamil", langCode: "ta", radioLang: "tamil" },
   { key: "hindi", label: "Hindi", langCode: "hi", radioLang: "hindi" },
@@ -18,6 +19,7 @@ const CATEGORY_TABS = [
     langCode: "ml",
     radioLang: "malayalam",
   },
+  { key: "kannada", label: "Kannada" },
   { key: "english", label: "English", langCode: "en", radioLang: "english" },
   { key: "instrumental", label: "Instrumental", jamendoTag: "instrumental" },
   {
@@ -27,12 +29,34 @@ const CATEGORY_TABS = [
     radioTag: "devotional",
   },
   { key: "folk", label: "Folk", jamendoTag: "folk" },
-  { key: "movies", label: "Movie Songs" },
+];
+
+const INDIAN_MOVIE_LANGUAGES = [
+  { key: "all", label: "All Languages" },
+  { key: "Telugu", label: "Telugu" },
+  { key: "Tamil", label: "Tamil" },
+  { key: "Hindi", label: "Hindi" },
+  { key: "Malayalam", label: "Malayalam" },
+  { key: "Kannada", label: "Kannada" },
+];
+
+const MOVIE_ERAS = [
+  { key: "all", label: "All Years" },
+  { key: "2021-2026", label: "2021–2026" },
+  { key: "2011-2020", label: "2011–2020" },
+  { key: "2000-2010", label: "2000–2010" },
+  { key: "classic", label: "Classics" },
 ];
 
 const SOURCE_VIEWS = [
   { key: "all", label: "All Sources", sourceType: "all", sort: "popular" },
   { key: "songs", label: "Songs Only", sourceType: "songs", sort: "popular" },
+  {
+    key: "youtube",
+    label: "Movie Songs (YouTube)",
+    sourceType: "youtube",
+    sort: "popular",
+  },
   { key: "radio", label: "Live Radio", sourceType: "radio", sort: "popular" },
   {
     key: "popular",
@@ -61,6 +85,8 @@ const Songs = () => {
 
   const [activeCategory, setActiveCategory] = useState("all");
   const [activeSourceView, setActiveSourceView] = useState("all");
+  const [movieLanguage, setMovieLanguage] = useState("all");
+  const [movieEra, setMovieEra] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -75,9 +101,12 @@ const Songs = () => {
   });
   const [meta, setMeta] = useState({
     jamendoConfigured: false,
+    youtubeConfigured: false,
     gridfsCount: 0,
     jamendoCount: 0,
     radioCount: 0,
+    youtubeCount: 0,
+    youtubeByLanguage: {},
   });
 
   const [liveSearching, setLiveSearching] = useState("");
@@ -91,6 +120,10 @@ const Songs = () => {
   const currentSource =
     SOURCE_VIEWS.find((s) => s.key === activeSourceView) || SOURCE_VIEWS[0];
 
+  const isMovieSongsTab = activeCategory === "movies";
+  const isYouTubeView = isMovieSongsTab || activeSourceView === "youtube";
+  const isUploadedTab = activeSourceView === "uploaded";
+
   useEffect(() => {
     setShowMenu(false);
     let isMounted = true;
@@ -99,14 +132,27 @@ const Songs = () => {
       try {
         setLoading(true);
         setError("");
-        const data = await catalogApi.getAll({
+        const params = {
           page,
           limit: 20,
           filter: currentCategory.key,
-          sourceType: currentSource.sourceType,
-          sort: currentSource.sort,
+          sourceType: isMovieSongsTab ? "youtube" : currentSource.sourceType,
+          sort: isMovieSongsTab ? "popular" : currentSource.sort,
           q: appliedQuery,
-        });
+        };
+
+        if (
+          isYouTubeView &&
+          (activeCategory === "movies" || activeCategory === "all") &&
+          movieLanguage !== "all"
+        ) {
+          params.language = movieLanguage;
+        }
+        if (isYouTubeView && movieEra !== "all") {
+          params.era = movieEra;
+        }
+
+        const data = await catalogApi.getAll(params);
         if (!isMounted) return;
         setSongs(data.songs || []);
         setPagination(data.pagination || { page: 1, total: 0, totalPages: 1 });
@@ -131,6 +177,10 @@ const Songs = () => {
     currentCategory.key,
     currentSource.sourceType,
     currentSource.sort,
+    isMovieSongsTab,
+    isYouTubeView,
+    movieLanguage,
+    movieEra,
     appliedQuery,
     refreshTick,
   ]);
@@ -153,7 +203,9 @@ const Songs = () => {
     const lang = currentCategory.langCode || "";
     const tags = currentCategory.jamendoTag || "";
     if (!query && !lang && !tags) {
-      setActionError("Enter a song/artist keyword or pick a language/category first.");
+      setActionError(
+        "Enter a song/artist keyword or pick a language/category first."
+      );
       return;
     }
 
@@ -193,7 +245,9 @@ const Songs = () => {
     const language = currentCategory.radioLang || "";
     const tag = currentCategory.radioTag || "";
     if (!query && !language && !tag) {
-      setActionError("Enter a station name or select a language/Devotional category first.");
+      setActionError(
+        "Enter a station name or select a language/Devotional category first."
+      );
       return;
     }
 
@@ -224,15 +278,22 @@ const Songs = () => {
     }
   };
 
-  const handleSyncProvider = async (provider) => {
+  const handleSyncProvider = async (provider, targetLanguage = "all") => {
     try {
       setSyncingProvider(provider);
       setActionError("");
       setActionMessage("");
-      const data =
-        provider === "radio"
-          ? await catalogApi.syncRadio(meta.radioCount === 0)
-          : await catalogApi.syncJamendo(true);
+      let data;
+      if (provider === "youtube") {
+        data = await catalogApi.syncYouTube({
+          language: targetLanguage,
+          force: true,
+        });
+      } else if (provider === "radio") {
+        data = await catalogApi.syncRadio(meta.radioCount === 0);
+      } else {
+        data = await catalogApi.syncJamendo(true);
+      }
       setActionMessage(data.message || "Catalogue synced");
       setPage(1);
       setRefreshTick((t) => t + 1);
@@ -243,21 +304,19 @@ const Songs = () => {
     }
   };
 
-  const isMovieSongsTab = activeCategory === "movies";
-  const isUploadedTab = activeSourceView === "uploaded";
-
   return (
     <div
       onClick={() => setShowMenu(false)}
-      className="bg-gray-900 p-4 sm:p-5 pb-32 space-y-5 min-h-screen text-white"
+      className="bg-gray-900 p-4 sm:p-5 pb-36 space-y-5 min-h-screen text-white"
     >
       <div className="lg:w-[70vw] mx-auto space-y-4">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Explore Music &amp; Radio</h1>
             <p className="text-xs text-gray-400 mt-0.5">
-              Jamendo CC ({meta.jamendoCount || 0}) · Live Radio (
-              {meta.radioCount || 0}) · Uploaded ({meta.gridfsCount || 0})
+              Movie Songs ({meta.youtubeCount || 0}) · Jamendo CC (
+              {meta.jamendoCount || 0}) · Live Radio ({meta.radioCount || 0}) ·
+              Uploaded ({meta.gridfsCount || 0})
             </p>
           </div>
 
@@ -269,7 +328,7 @@ const Songs = () => {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search title, artist, language, station..."
+              placeholder="Search song, movie, artist, language..."
               className="px-3.5 py-2 rounded-lg bg-gray-800 border border-gray-700 text-sm text-white placeholder-gray-400 outline-none focus:border-[#ffd700] w-full sm:w-64"
             />
             <button
@@ -297,16 +356,27 @@ const Songs = () => {
           </form>
         </div>
 
-        {/* Regional + Sync Status Banner */}
+        {/* Discovery & Sync Status Banner */}
         <div className="bg-gray-800/70 border border-gray-700 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-gray-300">
           <p>
-            Browse free <strong>Jamendo Creative Commons</strong> tracks
-            (English, Hindi, Telugu, Tamil, Devotional, Carnatic, Instrumental,
-            Folk) alongside <strong>Live Regional Radio</strong> (Telugu, Tamil,
-            Hindi, Malayalam, Devotional &amp; Classical).
+            Stream official{" "}
+            <strong>Indian Movie Songs</strong> (Telugu, Tamil, Hindi, Malayalam,
+            Kannada via YouTube official labels),{" "}
+            <strong>Jamendo Creative Commons</strong> tracks, and{" "}
+            <strong>Live Regional Radio</strong>.
           </p>
           {isAuthenticated && (
             <div className="flex flex-wrap gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSyncProvider("youtube", "all")}
+                disabled={Boolean(syncingProvider) || !meta.youtubeConfigured}
+                className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-500 text-white font-medium whitespace-nowrap disabled:opacity-50"
+              >
+                {syncingProvider === "youtube"
+                  ? "Syncing Movie Songs..."
+                  : "Sync Movie Songs"}
+              </button>
               <button
                 type="button"
                 onClick={() => handleSyncProvider("jamendo")}
@@ -331,7 +401,7 @@ const Songs = () => {
           )}
         </div>
 
-        {/* 10 Unified Language & Category Filters */}
+        {/* Unified Language & Category Filters */}
         <div className="flex flex-wrap gap-2" aria-label="Music categories">
           {CATEGORY_TABS.map((tab) => (
             <button
@@ -353,6 +423,89 @@ const Songs = () => {
             </button>
           ))}
         </div>
+
+        {/* Indian Movie Songs Section Header + 5 Language Filters + Era Filter */}
+        {isYouTubeView ? (
+          <section
+            aria-label="Indian Movie Songs by language"
+            className="bg-gray-800/70 border border-red-900/50 rounded-xl p-4 space-y-3"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-[#ffd700] flex items-center gap-2">
+                  <span>Indian Movie Songs</span>
+                  <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-red-600/20 text-red-300 border border-red-500/40">
+                    Official YouTube Labels
+                  </span>
+                </h2>
+                <p className="text-xs text-gray-400">
+                  Verified playlists from Lahari Music, Aditya Music, T-Series,
+                  Sony Music South, Saregama Tamil, Think Music, YRF, Zee Music,
+                  Muzik247, Satyam Audios, Manorama, Anand Audio &amp; PRK Audio.
+                </p>
+              </div>
+              {isAuthenticated && movieLanguage !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => handleSyncProvider("youtube", movieLanguage)}
+                  disabled={Boolean(syncingProvider) || !meta.youtubeConfigured}
+                  className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-500 text-white text-xs font-medium whitespace-nowrap disabled:opacity-50 self-start"
+                >
+                  {syncingProvider === "youtube"
+                    ? `Syncing ${movieLanguage}...`
+                    : `Sync ${movieLanguage} Movies`}
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2" aria-label="Movie languages">
+              {INDIAN_MOVIE_LANGUAGES.map((lang) => {
+                const count =
+                  lang.key === "all"
+                    ? meta.youtubeCount || 0
+                    : meta.youtubeByLanguage?.[lang.key] || 0;
+                return (
+                  <button
+                    key={lang.key}
+                    type="button"
+                    onClick={() => {
+                      setMovieLanguage(lang.key);
+                      setPage(1);
+                    }}
+                    className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      movieLanguage === lang.key
+                        ? "bg-red-600 border-red-400 text-white"
+                        : "bg-gray-900/70 border-gray-700 text-gray-300 hover:border-gray-500"
+                    }`}
+                  >
+                    {lang.label} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2" aria-label="Release era">
+              <span className="text-[11px] text-gray-400">Era:</span>
+              {MOVIE_ERAS.map((eraItem) => (
+                <button
+                  key={eraItem.key}
+                  type="button"
+                  onClick={() => {
+                    setMovieEra(eraItem.key);
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-0.5 rounded text-[11px] border transition-colors ${
+                    movieEra === eraItem.key
+                      ? "bg-[#ffd700]/20 border-[#ffd700] text-[#ffd700]"
+                      : "bg-gray-900/50 border-gray-700 text-gray-400 hover:border-gray-500"
+                  }`}
+                >
+                  {eraItem.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {/* Provider / Sort Sub-Filters */}
         {!isMovieSongsTab && (
@@ -389,22 +542,7 @@ const Songs = () => {
         )}
       </div>
 
-      {isMovieSongsTab ? (
-        <div className="lg:w-[70vw] mx-auto bg-gray-800/60 border border-gray-700 rounded-lg p-6 text-center space-y-2">
-          <h2 className="text-lg font-semibold text-[#ffd700]">
-            Movie Songs — Planned Integration (Phase 2D)
-          </h2>
-          <p className="text-sm text-gray-300 max-w-2xl mx-auto">
-            Official Telugu, Tamil, Hindi, and Malayalam movie songs will be
-            added in a dedicated YouTube embedded-player phase to respect
-            copyright and YouTube playback terms. In the meantime, switch to{" "}
-            <strong>Telugu</strong>, <strong>Tamil</strong>,{" "}
-            <strong>Hindi</strong>, or <strong>Malayalam</strong> above and
-            choose <strong>Live Radio</strong> to listen to regional FM film
-            music stations.
-          </p>
-        </div>
-      ) : loading ? (
+      {loading ? (
         <div className="text-center text-gray-400 py-12">
           Loading music catalogue...
         </div>
@@ -425,18 +563,32 @@ const Songs = () => {
                 (up to 50 MB) to add it to your personal GridFS library.
               </p>
             </>
+          ) : isYouTubeView ? (
+            <>
+              <p>
+                {meta.youtubeCount === 0
+                  ? "No Indian Movie Songs have been synced to this local database yet."
+                  : "No movie songs matched this language, era, or search filter."}
+              </p>
+              <p className="text-xs text-gray-500">
+                {isAuthenticated
+                  ? "Click Sync Movie Songs above to import verified official playlists for Telugu, Tamil, Hindi, Malayalam, and Kannada."
+                  : "Log in to sync official Indian movie-song playlists into the catalogue."}
+              </p>
+            </>
           ) : (
             <>
               <p>
-                {appliedQuery || activeCategory !== "all" || activeSourceView !== "all"
+                {appliedQuery ||
+                activeCategory !== "all" ||
+                activeSourceView !== "all"
                   ? "No cached tracks or radio stations match this filter yet."
                   : "No music in the catalogue yet."}
               </p>
               <p className="text-xs text-gray-500">
                 Try clicking <strong>Search Jamendo</strong>,{" "}
-                <strong>Search Radio</strong>, or log in and run{" "}
-                <strong>Sync Regional Jamendo</strong> /{" "}
-                <strong>Sync Live Radio</strong>.
+                <strong>Search Radio</strong>, or log in and run a catalogue sync
+                above.
               </p>
             </>
           )}
@@ -455,6 +607,10 @@ const Songs = () => {
                 sourceType={song.sourceType || "gridfs"}
                 isLive={Boolean(song.isLive || song.sourceType === "radio")}
                 externalId={song.externalId}
+                youtubeVideoId={song.youtubeVideoId}
+                channelTitle={song.channelTitle}
+                movieTitle={song.movieTitle}
+                era={song.era}
                 genre={song.genre}
                 language={song.language}
                 duration={song.duration}

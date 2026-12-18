@@ -104,6 +104,10 @@ export const addSongToPlaylist = async (req, res, next) => {
       songSrc: incomingSong.songSrc,
       artworkUrl: incomingSong.artworkUrl || "",
       sourceType: incomingSong.sourceType || "gridfs",
+      youtubeVideoId: incomingSong.youtubeVideoId || "",
+      duration: Number.isFinite(Number(incomingSong.duration))
+        ? Math.max(Number(incomingSong.duration), 0)
+        : 0,
       license: incomingSong.license || "",
       licenseUrl: incomingSong.licenseUrl || "",
       attribution: incomingSong.attribution || "",
